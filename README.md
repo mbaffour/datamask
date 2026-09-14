@@ -1,75 +1,85 @@
 # DataMask
 
-**A privacy-first data anonymization tool for researchers, scientists, and technical users.**
+**A manual, column-level data masking tool for researchers, scientists, and technical users.**
 
-DataMask lets you anonymize sensitive datasets entirely in your browser — before uploading them to AI tools, cloud scripts, or external collaborators. No data ever leaves your device.
+DataMask lets you obfuscate values in a spreadsheet or CSV entirely in your browser — before uploading them to AI tools, cloud scripts, or external collaborators. Nothing is uploaded anywhere; all processing happens locally in the page.
 
 ---
 
-## Why This Exists
+## What this tool does — and does not do
 
-Modern AI-assisted workflows are powerful, but they come with a real privacy risk: when you upload a dataset to an AI tool, that data may be logged, retained, or used for model training. For researchers working with unpublished results, experimental cohorts, sample identifiers, or proprietary measurements, this is not an acceptable trade-off.
+DataMask masks **columns you explicitly select**, using the method you choose (noise, shuffling, synthetic values, label substitution, or a per-row date shift). That's it.
 
-DataMask was built to solve this. It gives you a clean, fast way to anonymize sensitive data locally — so you can safely use AI tools, share files with collaborators, or hand off data to scripts without exposing anything real.
+**It does NOT:**
+- Automatically detect which columns contain identifiers or PII — you have to know your own data and select the right columns
+- Provide k-anonymity, l-diversity, or any other formal statistical disclosure-control guarantee
+- Protect against re-identification via **quasi-identifiers** — columns that aren't identifying on their own but become identifying in combination. A table with `site + age + sex + visit_date`, for example, can uniquely re-identify a specific person even after every directly-identifying column (name, MRN, email) has been removed or masked. DataMask has no way to know that your `site` and `age` and `sex` columns, taken together, are effectively an identifier — that judgment call is yours, and it usually means masking or generalizing more columns than the "obviously sensitive" ones.
+- Constitute HIPAA Safe Harbor de-identification, GDPR anonymization, or compliance with any other regulatory framework, on its own. It's a data-masking utility, not a compliance product — treat its output as *reduced-risk*, not as *legally de-identified*, until someone with the relevant expertise has reviewed your specific dataset and use case.
+
+If you need a formal disclosure-control guarantee, use a purpose-built statistical disclosure control tool (e.g. one implementing k-anonymity/differential privacy) or consult your institution's data governance / privacy office.
 
 ---
 
 ## Features
 
-### Three anonymization tiers
+### Column types and how each is masked
+
+| Type | Detected when | Masking |
+|------|---------------|---------|
+| **Numeric** | mostly parses as a number | Lite / Strong / Vault (see below) |
+| **Date** | mostly real spreadsheet dates | A per-row day offset (same subject shifted consistently, so intervals between that row's own dates are preserved); output is always an ISO date, never a raw timestamp |
+| **Text** | mostly non-numeric strings | Replaced with a `SAMPLE_xxx` label |
+| **Mixed** | a blend of numeric and non-numeric values (e.g. an MRN column, or a sex column coded `M`/`F`/`1`) | Also replaced with a `SAMPLE_xxx` label — mixed columns are **not** silently skipped |
+
+### Three tiers for numeric columns
 
 | Mode | Method | Reversibility |
 |------|--------|--------------|
 | **Lite** | Random noise, shuffle, replace, or scale & shift | Reversible with effort |
 | **Strong** | Normalize → sigmoid distortion → cross-column mixing | Hard to reverse without a reference — but monotonic, so rank order is preserved (re-identifiable by rank) |
-| **Vault** | SHA-256 per-cell seeding → PRNG synthetic values | Cryptographically irreversible |
+| **Vault** | SHA-256 per-cell seeding → PRNG synthetic values matching the column's own mean/spread | **Synthetic noise, not de-identified data.** Cryptographically irreversible, but it does not preserve correlations between columns or relationships within a row — don't run analyses that depend on those relationships holding |
 
 ### Text label substitution
-All selected text columns (sample names, strain IDs, group labels, metadata) are replaced with consistent `SAMPLE_001`, `SAMPLE_002`, … labels across every row.
+Selected text/mixed columns (sample names, strain IDs, sex/group codes, metadata) are replaced with `SAMPLE_xxx` labels. Label assignment order is randomised, so the labels don't leak the original row ordering of your source file. Optionally, supply a passphrase to get *stable* labels instead — the same original value always gets the same label across separate files/runs, useful for longitudinal work. (The passphrase salts a hash for convenience only — it is not a security mechanism, so don't reuse a real password.)
+
+### The mapping file is a re-identification key
+If you export the original→label mapping (CSV or JSON), that file is a **complete key back to the real values**. DataMask warns you about this before download, but the responsibility for handling it safely is yours:
+- Store it separately from the anonymized dataset — different folder, different transfer, different recipient list
+- Treat it with at least the same sensitivity as the original data
+- Don't attach it to the same email or shared drive as the masked file
 
 ### Export formats
-Download anonymized data as `.xlsx`, `.csv`, `.tsv`, `.txt`, or `.json` — with a custom filename prompt before every download.
+Download masked data as `.xlsx`, `.csv`, `.tsv`, `.txt`, or `.json` — with a custom filename prompt before every download. CSV/TSV/TXT export neutralizes formula-leading characters (`=`, `+`, `-`, `@`) to avoid CSV-injection when the file is opened in Excel, and correctly escapes embedded delimiters/newlines.
 
 ### Per-column mode overrides
-By default every selected column uses the global mode. Optionally, assign a different tier to individual columns — e.g. keep identifiers in **Vault** while lightly perturbing measurements in **Lite** — from the collapsible "Per-column mode overrides" panel in the protection step.
+By default every selected column uses the global mode. Optionally, assign a different tier to individual numeric columns — e.g. keep identifiers in **Vault** while lightly perturbing measurements in **Lite** — from the collapsible "Per-column mode overrides" panel. (Date columns always use the date-shift engine regardless of this setting.)
 
 ### Downloadable run report
-After each run you can download a reproducibility log (JSON or plain text) listing which columns were anonymized, the mode(s) used, row/column counts, and a timestamp. The report contains **no original values** and is generated entirely in-browser.
+After each run you can download a reproducibility log (JSON or plain text) listing which columns were masked, the mode(s) used, row/column counts, and a timestamp. If a selected column's values come out identical to the original for every row, the report flags it and the UI shows a warning — that's treated as a bug, not a quiet success. The report contains **no original values**.
 
 ### Additional capabilities
 - Drag-and-drop or click-to-browse file upload (`.xlsx`, `.xls`, `.csv`, `.txt`)
-- Paste raw CSV or TSV directly from clipboard
-- Copy anonymized output to clipboard as CSV
-- Export the original → label mapping as CSV or JSON (for traceability)
-- Re-anonymize output for additional rounds of obfuscation
+- Paste raw CSV/TSV/semicolon-CSV directly from clipboard, with correct handling of quoted fields, embedded delimiters, and embedded newlines
+- Copy masked output to clipboard as CSV
+- Re-anonymize output for additional rounds of obfuscation (does not touch the existing text-label mapping)
 - Vault mode progress bar for large datasets
 - Multi-sheet Excel support
 - Keyboard shortcuts (`Enter` to advance, `Escape` to go back)
 
 ### Privacy-first architecture
 - 100% local — all processing happens in your browser
-- No backend, no server, no telemetry
+- No backend, no server, no telemetry, no fonts or scripts loaded from a CDN
+- A `Content-Security-Policy` meta tag blocks the page from making any network request at all
 - No data retained between sessions
-- No hidden network calls (CDN only for SheetJS and fonts)
 - Vault mode warns when running on HTTP (requires HTTPS or localhost for `crypto.subtle`)
 
 ---
 
 ## Usage
 
-DataMask is a single self-contained HTML file. No installation, no build step, no dependencies to manage.
+DataMask is two files: `data_anonymizer.html` and `vendor/xlsx.full.min.js` (a vendored copy of [SheetJS](https://sheetjs.com), used for spreadsheet/CSV parsing — see [`vendor/README.md`](vendor/README.md)). Both are required; the page will fail to load workbooks without the vendored script sitting next to it at `vendor/xlsx.full.min.js`.
 
-**Option 1 — Open directly:**
-Download `data_anonymizer.html` and open it in any modern browser.
-
-**Option 2 — Serve locally (recommended for Vault mode):**
-```bash
-# Python 3
-python -m http.server 8080
-# Then open: http://localhost:8080/data_anonymizer.html
-```
-
-**Option 3 — Clone and open:**
+**Option 1 — Clone and open:**
 ```bash
 git clone https://github.com/mbaffour/datamask.git
 cd datamask
@@ -77,23 +87,33 @@ open data_anonymizer.html   # macOS
 start data_anonymizer.html  # Windows
 ```
 
+**Option 2 — Download both files, keeping the folder structure:**
+Download `data_anonymizer.html` *and* the `vendor/` folder (with `xlsx.full.min.js` inside it) into the same directory, then open `data_anonymizer.html`.
+
+**Option 3 — Serve locally (recommended for Vault mode):**
+```bash
+# Python 3, from the repo root
+python -m http.server 8080
+# Then open: http://localhost:8080/data_anonymizer.html
+```
+
 ---
 
 ## Workflow
 
-1. **Upload** — drag & drop a file or paste CSV from clipboard
-2. **Select columns** — check which columns to anonymize (numeric, text, or both)
-3. **Choose protection mode** — Lite, Strong, or Vault
-4. **Download** — export in your preferred format; optionally download the label mapping
+1. **Upload** — drag & drop a file or paste CSV/TSV from clipboard
+2. **Select columns** — check which columns to mask (numeric, date, text, or mixed)
+3. **Choose protection mode** — Lite, Strong, or Vault (date columns are handled automatically)
+4. **Download** — export in your preferred format; optionally download the label mapping (store it separately — see above)
 
 ---
 
-## Anonymization Modes in Detail
+## Masking Modes in Detail
 
 ### Lite
 Applies one of four simple transformations per selected numeric column:
 - **Random Noise** — adds a ±% delta to each value
-- **Shuffle** — randomly reorders values within the column
+- **Shuffle** — randomly reorders values within the column (Fisher-Yates, unbiased)
 - **Random Replace** — replaces each value with a random value in the column's min/max range
 - **Scale & Shift** — multiplies by a random factor and adds a random offset
 
@@ -108,7 +128,7 @@ Three-pass pipeline per numeric column:
 
 All distortion parameters are generated fresh each run and immediately discarded, so recovering the exact original values from the output alone is hard without a reference dataset.
 
-**Important limitation:** the sigmoid is a monotonic transform, so Strong mode largely **preserves the rank order of values within a column**. That means the output remains re-identifiable by rank, or by correlating it against a known reference dataset — it is *not* a substitute for true non-invertible anonymization. When you need synthetic values with no mathematical link to the originals (including no preserved ordering), use **Vault mode**.
+**Important limitation:** the sigmoid is a monotonic transform, so Strong mode largely **preserves the rank order of values within a column**. That means the output remains re-identifiable by rank, or by correlating it against a known reference dataset — it is *not* a substitute for true non-invertible anonymization.
 
 ### Vault
 For each numeric cell:
@@ -116,16 +136,10 @@ For each numeric cell:
 2. Seed a mulberry32 PRNG with the first 32 bits of the hash
 3. Generate a synthetic value: either from a normal distribution matching the column's mean/std (shape-preserving), or uniform within the column range
 
-No key is ever stored. Even with full knowledge of the algorithm, all output values, and the column statistics — the originals cannot be recovered.
+No key is ever stored, and the originals cannot be recovered from the output. But **this is synthetic noise, not de-identified data** — each column is generated independently, so correlations between columns and relationships within a row (e.g. "this subject's two measurements always move together") are not preserved. Don't run analyses that depend on those relationships surviving.
 
----
-
-## Text Label Substitution
-
-When text columns are selected, DataMask builds a deterministic mapping of unique original values to sequential labels (`SAMPLE_001`, `SAMPLE_002`, …) in order of first appearance. This mapping is:
-- Consistent across all rows (the same original value always maps to the same label)
-- Applied in all three modes (Lite, Strong, and Vault)
-- Exportable as a CSV or JSON file for traceability
+### Date
+Selected date columns are shifted by a per-row random day offset (the same offset for every date column in that row), so a given subject's dates all move together — preserving intervals like "days between diagnosis and follow-up" — while the actual dates are no longer real. Output is always written as an ISO date (`YYYY-MM-DD`); it is never left as a raw millisecond timestamp.
 
 ---
 
