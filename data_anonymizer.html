@@ -2387,16 +2387,16 @@ function xlsxRows(rows, width) {
     rows.forEach(r => {
       const v = r[ci];
       if (typeof v !== 'string' || isBlank(v) || isMissing(v)) return;
+      const t = v.trim();
       cells++;
-      if (isNum(v)) numbers++;
-      if (fitsNumber(v.trim())) texts.push(v.trim());
+      if (fitsNumber(t)) { numbers++; texts.push(t); } else if (isNum(v)) numbers++;
     });
     if (texts.length === cells && !losesText(texts)) return true;
     if (numbers / cells > 0.5) keptAsText.push(ci);
     return false;
   });
   return { keptAsText, rows: rows.map(r => r.map((v, ci) => {
-    if (!numeric[ci] || typeof v !== 'string' || !fitsNumber(v.trim())) return v;
+    if (!numeric[ci] || typeof v !== 'string' || isBlank(v) || isMissing(v)) return v;
     const t = v.trim();
     const dec = /[eE]/.test(t) || !t.includes('.') ? 0 : Math.min(decimalsOf(t), 30);
     return dec ? { t: 'n', v: Number(t), z: '0.' + '0'.repeat(dec) } : Number(t);
