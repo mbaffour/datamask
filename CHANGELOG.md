@@ -2,6 +2,15 @@
 
 All notable changes to DataMask are documented in this file.
 
+## [1.2.1] — 2026-12-24
+
+Fixes to faults in 1.2.0, found on review before it was released.
+
+- Numbers change: in `.xlsx` downloads, text from CSV, TSV, TXT or pasted data becomes numbers for a whole column or not at all. 1.2.0 wrote `7.0` and `0.50` as text beside numeric `7.1` and `0.51`, so a spreadsheet average skipped them (200 rows: 6.9694 instead of 6.9575 for one column, 1.05564 instead of 1.05435 for another). Written decimals are kept by the cell format. A column that also holds other text (such as `<0.5`, `Infinity`, a leading zero or a 16-digit ID) is written entirely as text; blanks and missing-value words do not count.
+- Numbers change: `NaN` and `Infinity` stay as written in `.xlsx` (1.2.0 turned them into `#VALUE!` and `#DIV/0!`).
+- Numbers change: CSV, TSV, TXT, clipboard and mapping output no longer put an apostrophe before negative decimal-comma numbers, negative percentages or a lone `+` (`'-0,100` is now `-0,100`).
+- The warnings no longer say to set Auto decimals when Auto is already set, or suggest Replace or Vault as a cure for unchanged small whole numbers. The masking defaults are unchanged.
+
 ## [1.2.0] — 2026-12-24
 
 ### Fixed: privacy and data integrity
@@ -28,7 +37,7 @@ All notable changes to DataMask are documented in this file.
 
 ### Changed
 - Enter on a button or card no longer runs the masking; phone layout fits 390 px; no false "HTTP" warning from a double-clicked file.
-- Vault hashes in batches: 50,000 rows by 10 columns went from 6.0 s to 1.8 s, with the same values for the same phrase. Because every cell is now checked and counted, Lite went from about 0.2 s to 0.4 s, Strong from 0.26 s to 0.34 s and loading from 0.44 s to 0.63 s.
+- Vault hashes in batches: 50,000 rows by 10 columns went from 7.0 s to 2.0 s, with the same values for the same phrase. Because every cell is now checked and counted, Lite went from about 0.2 s to 0.4 s, Strong from 0.26 s to 0.34 s and loading from 0.44 s to 0.63 s.
 - Landing page and blog use system fonts with a CSP (no Google Fonts); README claims corrected.
 
 ## [1.1.0] — 2026-09-14
