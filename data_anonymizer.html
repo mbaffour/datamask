@@ -893,6 +893,7 @@ td.is-mod-vault  { color: var(--purple); }
 
 const state = {
   workbook:       null,
+  fromSpreadsheet: false,   // the data came from .xlsx/.xls, so text cells were text there (DAT-V2-01)
   activeSheet:    null,
   rawData:        [],
   headers:        [],
@@ -1205,9 +1206,11 @@ function handleFile(file) {
         state.encodingNote = note;
         // raw:true reads every cell as literal text (DM-3).
         state.workbook = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+        state.fromSpreadsheet = false;
       } else {
         // cellNF keeps number formats, needed to spot zero-padded identifiers.
         state.workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true, cellNF: true });
+        state.fromSpreadsheet = true;
       }
       openWorkbook();
     } catch (err) {
@@ -1257,6 +1260,7 @@ function setData(rows) {
  */
 function injectParsedData(parsed, sheetName) {
   state.workbook    = null;
+  state.fromSpreadsheet = false;
   state.activeSheet = sheetName || 'Data';
 
   const tabsEl = $('sheetTabs');
@@ -2294,31 +2298,69 @@ function uniqueKeys(headers) {
   });
 }
 
-/** Can this text be written as an .xlsx number with nothing lost? Not NaN or Infinity, no
- *  leading zero, and no more digits than a number holds. */
+/** Can this text be written as an .xlsx number with nothing lost? Not NaN or Infinity, no leading
+ *  zero, no more digits than a number holds, and not in a form that programs do not write but
+ *  codes have: a leading + (+15550100000) or an unsigned exponent (clone 1E1). */
 function fitsNumber(t) {
-  if (!isNum(t) || !PLAIN_NUMBER.test(t) || /^[+-]?0\d/.test(t)) return false;
+  if (!isNum(t) || !PLAIN_NUMBER.test(t) || /^[+-]?0\d/.test(t) || /^\+|^-?\d+[eE]\d/.test(t)) return false;
   const digits = t.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '');
   if (digits && Number(t) === 0) return false;   // too small to hold, e.g. 1e-400
   return digits.length <= 15 || (/[.eE]/.test(t) && String(Number(t)) === t);
 }
 
 /**
- * Rows for an .xlsx sheet (DAT-R1-03). Text becomes numbers for a whole column or not at all,
- * so a spreadsheet average never skips some of a column's numbers: every text cell in the
- * column must be a number, blank or a missing-value word. The format keeps written decimals.
+ * Would these texts, each fine as a number, stop being told apart or lose a digit that matters?
+ * True when two of them are the same number ('1.1' and '1.10'), or when one ends in a zero that
+ * others do not have room for ('1.10' beside '1.9'). A fixed number of decimals (0.50, 0.51) and
+ * the '5.0' that programs write beside '7.25' are ordinary measurements (DAT-V2-01).
+ */
+function losesText(texts) {
+  const seen = new Map();
+  let decimals = null, uneven = false, padded = false;
+  for (const raw of texts) {
+    const t = Number(raw) === 0 ? raw.replace(/^-/, '') : raw;   // -0.00 is 0.00
+    const n = Number(t), before = seen.get(n);
+    if (before === t) continue;
+    if (before !== undefined) return true;
+    seen.set(n, t);
+    if (/[eE]/.test(t)) continue;
+    const dec = decimalsOf(t);
+    if (decimals === null) decimals = dec; else if (dec !== decimals) uneven = true;
+    if (dec > 1 && t.endsWith('0')) padded = true;
+  }
+  return uneven && padded;
+}
+
+/**
+ * Rows for an .xlsx sheet (DAT-R1-03). Text cells of an .xlsx source stay text. Text from CSV and
+ * the like becomes numbers for a whole column or not at all, so a spreadsheet average never skips
+ * some of a column's numbers: every text cell must be a number, blank or a missing-value word, and
+ * nothing may be lost. The format keeps written decimals.
+ * @returns {{rows: Array<Array>, keptAsText: number[]}} keptAsText: mostly-number columns left as text
  */
 function xlsxRows(rows, width) {
-  const numeric = Array.from({ length: width }, (_, ci) => rows.every(r => {
-    const v = r[ci];
-    return typeof v !== 'string' || isBlank(v) || isMissing(v) || fitsNumber(v.trim());
-  }));
-  return rows.map(r => r.map((v, ci) => {
+  const keptAsText = [];
+  if (state.fromSpreadsheet) return { rows, keptAsText };
+  const numeric = Array.from({ length: width }, (_, ci) => {
+    const texts = [];
+    let cells = 0, numbers = 0;
+    rows.forEach(r => {
+      const v = r[ci];
+      if (typeof v !== 'string' || isBlank(v) || isMissing(v)) return;
+      cells++;
+      if (isNum(v)) numbers++;
+      if (fitsNumber(v.trim())) texts.push(v.trim());
+    });
+    if (texts.length === cells && !losesText(texts)) return true;
+    if (numbers / cells > 0.5) keptAsText.push(ci);
+    return false;
+  });
+  return { keptAsText, rows: rows.map(r => r.map((v, ci) => {
     if (!numeric[ci] || typeof v !== 'string' || !fitsNumber(v.trim())) return v;
     const t = v.trim();
     const dec = /[eE]/.test(t) || !t.includes('.') ? 0 : Math.min(decimalsOf(t), 30);
     return dec ? { t: 'n', v: Number(t), z: '0.' + '0'.repeat(dec) } : Number(t);
-  }));
+  })) };
 }
 
 /**
@@ -2330,7 +2372,12 @@ function exportAs(format, filename) {
   const allRows = [state.headers, ...state.maskedData];
 
   if (format === 'xlsx') {
-    const ws = XLSX.utils.aoa_to_sheet([state.headers, ...xlsxRows(state.maskedData, state.headers.length)], { UTC: true });
+    const { rows, keptAsText } = xlsxRows(state.maskedData, state.headers.length);
+    if (keptAsText.length) {
+      notify(`Written as text in the .xlsx, so that nothing is lost: ${keptAsText.map(ci => state.headers[ci] || 'col_' + (ci + 1)).join(', ')}. ` +
+        'These columns hold entries that a number cannot keep, such as 007, 1.10 beside 1.9, 1E1, +1 or <0.5. A spreadsheet will not add or average them.', 'warn', 12000);
+    }
+    const ws = XLSX.utils.aoa_to_sheet([state.headers, ...rows], { UTC: true });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, safeSheetName(state.activeSheet || 'Sheet1'));
     XLSX.writeFile(wb, filename + '.xlsx');
@@ -2625,6 +2672,7 @@ $('toStep1').addEventListener('click', () => $('startOver').click());
 $('startOver').addEventListener('click', () => {
   state.lastObjectURLs.forEach(u => URL.revokeObjectURL(u));
   state.workbook       = null;
+  state.fromSpreadsheet = false;
   state.activeSheet    = null;
   state.rawData        = [];
   state.headers        = [];

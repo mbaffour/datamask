@@ -17,12 +17,12 @@ frame.addEventListener('load', async () => {
     const overflow = () => d.documentElement.scrollWidth;
     const clicks = [];
     w.HTMLAnchorElement.prototype.click = function () { clicks.push(this.download); };
-    const wrote = [];
+    const wrote = [], books = [];
     const blobs = [];
     const realURL = w.URL.createObjectURL.bind(w.URL);
     w.URL.createObjectURL = b => { blobs.push(b); return realURL(b); };
     const realWrite = w.XLSX.write;
-    w.XLSX.writeFile = (wb, name) => { realWrite(wb, { type: 'array', bookType: 'xlsx' }); wrote.push(name); };
+    w.XLSX.writeFile = (wb, name) => { books.push(realWrite(wb, { type: 'array', bookType: 'xlsx' })); wrote.push(name); };
 
     record('DAT-R1-17: no insecure-context warning on a secure page', w.isSecureContext && !$('labelPassphrase').disabled);
 
@@ -108,6 +108,24 @@ frame.addEventListener('load', async () => {
     for (let k = 0; k < 100 && panel() !== 2; k++) await sleep(100);
     record('DAT-R1-21: Latin-1 CSV loads readably and says so',
       /Müller/.test($('previewTable').textContent) && /Windows-1252/.test($('dataNotes').textContent), panel() + ' ' + toasts() + ' / ' + $('dataNotes').textContent);
+    // DAT-V2-01: a real .xlsx with text IDs, through the file input and out again.
+    $('startOver').click();
+    const ids = [['subject', 'sample', 'clone', 'code', 'od'], ['S0', '1.1', '1E1', '1001', 0.5], ['S1', '1.10', '1E2', '1002', 0.75], ['S2', '1.2', '3E5', '1003', 1]];
+    const wbIn = w.XLSX.utils.book_new();
+    w.XLSX.utils.book_append_sheet(wbIn, w.XLSX.utils.aoa_to_sheet(ids), 'Data');
+    const dt3 = new w.DataTransfer();
+    dt3.items.add(new w.File([realWrite(wbIn, { type: 'array', bookType: 'xlsx' })], 'text_ids.xlsx'));
+    $('fileInput').files = dt3.files;
+    $('fileInput').dispatchEvent(new w.Event('change'));
+    for (let k = 0; k < 100 && panel() !== 2; k++) await sleep(100);
+    d.querySelectorAll('.col-cb')[0].click();
+    $('toStep3').click(); $('runMask').click();
+    await sleep(200);
+    $('dlXlsx').click(); await sleep(50); $('modalConfirm').click(); await sleep(50);
+    const out = w.XLSX.read(new w.Uint8Array(books.at(-1)), { type: 'array' });
+    const back = w.XLSX.utils.sheet_to_json(out.Sheets[out.SheetNames[0]], { header: 1 }).slice(1).map(r => r.slice(1));
+    record('DAT-V2-01: text IDs from an .xlsx file come out as the same text',
+      JSON.stringify(back) === JSON.stringify(ids.slice(1).map(r => r.slice(1))), JSON.stringify(back));
   } catch (err) {
     record('harness crashed', false, err && err.stack || err);
   }

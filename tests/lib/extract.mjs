@@ -69,7 +69,8 @@ function makeElement(id) {
     setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
     removeEventListener() {},
-    appendChild() {}, removeChild() {},
+    log: [],   // text of appended children (toasts), for tests that check a message
+    appendChild(el) { this.log.push(String(el && (el.innerHTML || el.textContent))); }, removeChild() {},
     querySelector() { return makeElement('anon'); },
     querySelectorAll() { return []; },
     focus() {}, select() {}, click() {},

@@ -99,6 +99,7 @@ test('DAT-R1-03: .xlsx numbers keep their stored value and export as numbers', (
   const rows = app.sheetToRows(wb.Sheets.Data);
   assert.deepEqual(toPlain(rows[1]), ['P0', 0.123456789, 1234567.891, 0.1234567, 1234567890123, '00042']);
   app.state.headers = toPlain(rows[0]);
+  app.state.fromSpreadsheet = false; // the added row is written the way CSV text is
   app.state.maskedData = [...rows.slice(1), ['007', '47.30', '12', '', '1.5', 'x']];
   app.state.activeSheet = 'Data';
   app.exportAs('xlsx', 'f');
@@ -411,4 +412,57 @@ test('DAT-V1-03: the warnings only advise what helps', () => {
   assert.doesNotMatch(messages('auto'), /use Labels, Replace or Vault|to Auto/);
   assert.match(messages('auto'), /choose a number of decimal places/);
   assert.match(messages(0), /Set decimal places to Auto/);
+});
+
+// ── Round 3 ─────────────────────────────────────────────────────────────
+
+/** Cells of one column (header 'A', 'B', ...) of a re-read .xlsx sheet. */
+const cellsOf = (ws, c, n) => Array.from({ length: n }, (_, i) => ws[c + (i + 2)]);
+
+test('DAT-V2-01: text IDs from CSV are not turned into numbers, and the page names them', () => {
+  const app = loadApp();
+  const columns = {
+    sample: ['1.1', '1.2', '1.9', '1.10', '1.11', '1.20'],
+    passage: ['1.9', '1.10', '1.11', '1.12', '1.13', '1.14'],   // no two are equal as numbers, yet 1.10 would read as 1.1
+    clone: ['1E1', '1E2', '2E1', '2E2', '3E5', '4E1'],
+    phone: ['+15550100000', '+15550100001', '+15550100002', '+15550100003', '+15550100004', '+15550100005'],
+    mixed: ['5', '5.0', '6', '7', '8', '9'],
+    limit: ['<0.5', '1', '2', '3', '4', '5'],
+  };
+  const names = Object.keys(columns);
+  const ws = xlsxRoundTrip(app, [names, ...columns.sample.map((_, i) => names.map(n => columns[n][i]))]);
+  names.forEach((n, i) => {
+    const got = cellsOf(ws, 'ABCDEF'[i], 6);
+    assert.ok(got.every(c => c.t === 's'), n + ' is all text');
+    assert.deepEqual(got.map(c => c.v), columns[n], n);
+  });
+  assert.match(app.$('toastContainer').log.join(' '), /Written as text.*sample, passage, clone, phone, mixed, limit\./);
+});
+
+test('DAT-V2-01: measurement columns from CSV are still all numbers', () => {
+  const app = loadApp();
+  const columns = {
+    fixed: ['0.50', '0.51', '1.00', '0.50', '-0.00', '0.00'],
+    floats: ['5.0', '7.25', '0.125', '10.0', '-0.0', '0.0'],    // as pandas writes them
+    pval: ['1e-05', '2.5e-05', '0.05', '0.2', '1.5E-3', '3e-16'],
+    code: ['1001', '1002', '1003', '1004', '1005', '1006'],
+    r_format: ['0.0500', '0.0510', '1.20e-05', '0.0500', '0.9000', 'NA'],
+  };
+  const names = Object.keys(columns);
+  const ws = xlsxRoundTrip(app, [names, ...columns.fixed.map((_, i) => names.map(n => columns[n][i]))]);
+  names.forEach((n, i) => cellsOf(ws, 'ABCDE'[i], 6).forEach((c, r) => {
+    if (columns[n][r] === 'NA') { assert.equal(c.v, 'NA'); return; }
+    assert.equal(c.t, 'n', n + ' row ' + r);
+    assert.equal(c.v + 0, Number(columns[n][r]) + 0);
+  }));
+  assert.equal(app.$('toastContainer').log.length, 0);
+});
+
+test('DAT-V2-01: text cells of an .xlsx source are written back as text', () => {
+  const app = loadApp();
+  app.state.fromSpreadsheet = true;
+  const ws = xlsxRoundTrip(app, [['code', 'stored'], ['1001', 0.5], ['1002', 0.51]]);
+  assert.deepEqual([ws.A2.t, ws.A2.v, ws.B2.t, ws.B2.v], ['s', '1001', 'n', 0.5]);
+  app.injectParsedData([['code'], ['1001'], ['1002']], 'pasted');   // a paste afterwards is text data again
+  assert.equal(app.state.fromSpreadsheet, false);
 });
