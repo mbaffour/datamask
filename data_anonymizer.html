@@ -1353,7 +1353,9 @@ function findDataNotes(rows) {
     if (state.dateOrder[ci]) notes.push(`${name}: read as ${state.dateOrder[ci] === 'DMY' ? 'day/month/year' : 'month/day/year'} dates; shifted dates are written as YYYY-MM-DD.`);
     else if (type !== 'date' && share(SLASH_DATE) > 0.85) notes.push(`${name}: looks like slash dates, but no value shows whether the day or the month comes first. They are treated as text (labels). Use YYYY-MM-DD to have them date-shifted.`);
     if (type === 'numeric' && values.every(v => /^(19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(String(v).trim()))) notes.push(`${name}: looks like dates written as YYYYMMDD. They are treated as plain numbers, so noise would turn them into non-dates. Use YYYY-MM-DD to have them date-shifted.`);
-    if (share(/^[+-]?\d+,\d+$/) > 0.85) notes.push(`${name}: looks like decimal-comma numbers (such as 0,512). They are treated as text (labels). Change the decimal separator to a dot before loading to mask them as numbers.`);
+    // 100,500 may be 100500 or 100.5: only 0,512 or a group that is not three digits settles it (DAT-V1-05).
+    if (share(/^[+-]?[1-9]\d{0,2}(,\d{3})+$/) > 0.85 && share(/^[+-]?(0+,\d+|\d+,(\d{1,2}|\d{4,}))$/) === 0) notes.push(`${name}: has commas that may be thousands separators (100,500 = 100500) or decimal commas (100,500 = 100.5). They are treated as text (labels). Remove thousands separators, or write a decimal comma as a dot, before loading to mask them as numbers.`);
+    else if (share(/^[+-]?\d+,\d+$/) > 0.85) notes.push(`${name}: looks like decimal-comma numbers (such as 0,512). They are treated as text (labels). Change the decimal separator to a dot before loading to mask them as numbers.`);
   });
   return notes;
 }

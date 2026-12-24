@@ -502,3 +502,14 @@ test('DAT-V1-06: identifiers shown through a number format keep their form, meas
   const read = app.XLSX.read(new Uint8Array(app.XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), { type: 'array', cellDates: true, cellNF: true });
   assert.deepEqual(toPlain(app.sheetToRows(read.Sheets.Data)).slice(1).map((r, i) => [cases[i][1], r[0]]), cases.map(c => [c[1], c[2]]));
 });
+
+test('DAT-V1-05: commas that may separate thousands are not called decimal commas', () => {
+  const app = withData([['platelets', 'cells', 'od', 'mixed'],
+    ['100,500', '1,234,567', '0,512', '1,250'], ['210,000', '12,000,000', '1,250', '1,2'], ['98,750', '3,450', '0,601', '2,500']], []);
+  const note = name => app.state.dataNotes.filter(n => n.startsWith(name + ':')).join(' ');
+  for (const name of ['platelets', 'cells']) {
+    assert.match(note(name), /thousands separators.*or decimal commas.*Remove thousands separators/);
+    assert.doesNotMatch(note(name), /Change the decimal separator to a dot before loading/);
+  }
+  for (const name of ['od', 'mixed']) assert.match(note(name), /looks like decimal-comma numbers/);
+});
