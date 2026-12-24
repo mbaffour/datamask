@@ -96,7 +96,43 @@ test('DAT-R1-03: .xlsx numbers keep their stored value and export as numbers', (
   assert.equal(ws.B2.t, 'n'); assert.equal(ws.B2.v, 0.123456789);
   assert.equal(ws.E3.v, 1234567890124);
   assert.equal(ws.F2.t, 's'); assert.equal(ws.F2.v, '00042');
-  assert.deepEqual([ws.A4.t, ws.B4.t, ws.C4.t, ws.E4.t], ['s', 's', 'n', 'n']); // 007 and 47.30 stay text
+  assert.deepEqual([ws.A4.t, ws.B4.t, ws.C4.t, ws.E4.t], ['s', 'n', 'n', 'n']); // 007 is in a text column
+  assert.deepEqual([ws.B4.v, ws.B4.z], [47.3, '0.00']);
+});
+
+/** Export the loaded data as .xlsx bytes and read them back, as a spreadsheet would. */
+function xlsxRoundTrip(app, table) {
+  app.state.headers = table[0];
+  app.state.maskedData = table.slice(1);
+  app.state.activeSheet = 'Data';
+  app.exportAs('xlsx', 'f');
+  const bytes = app.XLSX.write(app.downloads.at(-1).workbook, { type: 'array', bookType: 'xlsx' });
+  return app.XLSX.read(new Uint8Array(bytes), { type: 'array', cellNF: true }).Sheets.Data;
+}
+
+test('DAT-V1-01: an .xlsx column is all numbers or all text, never a mix', () => {
+  const app = loadApp();
+  const table = [['ph', 'od', 'sample', 'zip', 'limit', 'barcode']];
+  for (let i = 0; i < 40; i++) {
+    table.push([(6 + (i % 10) / 10).toFixed(1), i === 3 ? 'NA' : ((i % 4) / 4).toFixed(2), `S${i}`,
+      i === 0 ? '02139' : '90210', i === 0 ? '<0.5' : String(i), i === 0 ? '1234567890123456' : '12']);
+  }
+  const ws = xlsxRoundTrip(app, table);
+  const cells = c => table.slice(1).map((_, i) => ws[c + (i + 2)]);
+  const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
+  assert.ok(cells('A').every(c => c.t === 'n' && c.z === '0.0'));
+  assert.equal(mean(cells('A').map(c => c.v)), mean(table.slice(1).map(r => Number(r[0]))));
+  assert.equal(cells('B').filter(c => c.t === 'n' && c.z === '0.00').length, 39);
+  assert.equal(ws.B5.v, 'NA');
+  for (const c of ['C', 'D', 'E', 'F']) assert.ok(cells(c).every(x => x.t === 's'), c + ' is all text');
+  assert.equal(ws.F2.v, '1234567890123456');
+});
+
+test('DAT-V1-02: NaN and Infinity stay as written in .xlsx', () => {
+  const app = loadApp();
+  const ws = xlsxRoundTrip(app, [['a', 'b'], ['1.5', '1'], ['NaN', 'Infinity'], ['2.5', '-Infinity']]);
+  assert.deepEqual([ws.A2.t, ws.A3.t, ws.A3.v, ws.A4.t], ['n', 's', 'NaN', 'n']);
+  assert.deepEqual([ws.B2.t, ws.B3.t, ws.B3.v, ws.B4.t, ws.B4.v], ['s', 's', 'Infinity', 's', '-Infinity']);
 });
 
 test('DAT-R1-04: blank and whitespace cells are never zeros', async () => {

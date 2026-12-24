@@ -2287,10 +2287,31 @@ function uniqueKeys(headers) {
   });
 }
 
-/** A value as an .xlsx cell: a true number only when nothing is lost in the round trip (DAT-R1-03). */
-function xlsxValue(v) {
-  if (typeof v === 'string' && v !== '' && String(Number(v)) === v) return Number(v);
-  return v;
+/** Can this text be written as an .xlsx number with nothing lost? Not NaN or Infinity, no
+ *  leading zero, and no more digits than a number holds. */
+function fitsNumber(t) {
+  if (!isNum(t) || !PLAIN_NUMBER.test(t) || /^[+-]?0\d/.test(t)) return false;
+  const digits = t.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '');
+  if (digits && Number(t) === 0) return false;   // too small to hold, e.g. 1e-400
+  return digits.length <= 15 || (/[.eE]/.test(t) && String(Number(t)) === t);
+}
+
+/**
+ * Rows for an .xlsx sheet (DAT-R1-03). Text becomes numbers for a whole column or not at all,
+ * so a spreadsheet average never skips some of a column's numbers: every text cell in the
+ * column must be a number, blank or a missing-value word. The format keeps written decimals.
+ */
+function xlsxRows(rows, width) {
+  const numeric = Array.from({ length: width }, (_, ci) => rows.every(r => {
+    const v = r[ci];
+    return typeof v !== 'string' || isBlank(v) || isMissing(v) || fitsNumber(v.trim());
+  }));
+  return rows.map(r => r.map((v, ci) => {
+    if (!numeric[ci] || typeof v !== 'string' || !fitsNumber(v.trim())) return v;
+    const t = v.trim();
+    const dec = /[eE]/.test(t) || !t.includes('.') ? 0 : Math.min(decimalsOf(t), 30);
+    return dec ? { t: 'n', v: Number(t), z: '0.' + '0'.repeat(dec) } : Number(t);
+  }));
 }
 
 /**
@@ -2302,7 +2323,7 @@ function exportAs(format, filename) {
   const allRows = [state.headers, ...state.maskedData];
 
   if (format === 'xlsx') {
-    const ws = XLSX.utils.aoa_to_sheet([state.headers, ...state.maskedData.map(r => r.map(xlsxValue))], { UTC: true });
+    const ws = XLSX.utils.aoa_to_sheet([state.headers, ...xlsxRows(state.maskedData, state.headers.length)], { UTC: true });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, safeSheetName(state.activeSheet || 'Sheet1'));
     XLSX.writeFile(wb, filename + '.xlsx');
