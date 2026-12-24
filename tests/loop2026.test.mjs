@@ -484,6 +484,15 @@ test('DAT-V2-02: full-precision numbers are numbers in .xlsx, long IDs are not',
   });
 });
 
+/** One column of [stored value, number format] cells, written to a real .xlsx and loaded by the page. */
+function formattedColumn(app, cells) {
+  const ws = app.XLSX.utils.aoa_to_sheet([['v'], ...cells.map(c => [c[0]])]);
+  cells.forEach((c, i) => { ws['A' + (i + 2)].z = c[1]; });
+  const wb = app.XLSX.utils.book_new();
+  app.XLSX.utils.book_append_sheet(wb, ws, 'Data');
+  return loadFile(app, 'formats.xlsx', app.XLSX.write(wb, { type: 'array', bookType: 'xlsx' })).slice(1).map(r => r[0]);
+}
+
 test('DAT-V1-06: identifiers shown through a number format keep their form, measurements keep their value', () => {
   const app = loadApp();
   const cases = [
@@ -495,12 +504,9 @@ test('DAT-V1-06: identifiers shown through a number format keep their form, meas
     [1234567, '#\\ ##0', 1234567], [0.5, '0%', 0.5], [1234567, '#,##0', 1234567], [1234567, '#"."##0', 1234567], [1e-6, '0.00E+00', 1e-6],
     [-5, '0;[Red]\\-0', -5], [7.25, '"MRN-"0000', 7.25], [3, 'General', 3],
   ];
-  const ws = app.XLSX.utils.aoa_to_sheet([['v'], ...cases.map(c => [c[0]])]);
-  cases.forEach((c, i) => { ws['A' + (i + 2)].z = c[1]; });
-  const wb = app.XLSX.utils.book_new();
-  app.XLSX.utils.book_append_sheet(wb, ws, 'Data');
-  const read = app.XLSX.read(new Uint8Array(app.XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), { type: 'array', cellDates: true, cellNF: true });
-  assert.deepEqual(toPlain(app.sheetToRows(read.Sheets.Data)).slice(1).map((r, i) => [cases[i][1], r[0]]), cases.map(c => [c[1], c[2]]));
+  cases.forEach(([value, format, expected]) => {   // a column each, as the form is decided per column (DAT-V3-02)
+    assert.deepEqual(formattedColumn(app, [[value, format]]), [expected], format);
+  });
 });
 
 test('DAT-V1-05: commas that may separate thousands are not called decimal commas', () => {
@@ -572,4 +578,37 @@ test('DAT-V3-01: real workbooks are read as before, whichever format they are in
     assert.deepEqual(loadFile(app, 'book.xls', XLSX.write(wb, { type: 'array', bookType })), table, bookType);
     assert.equal(app.state.fromSpreadsheet, true, bookType);
   }
+});
+
+test('DAT-V3-02: currency, unit and thousands formats give the stored number, for the whole column', () => {
+  const prices = [5, 5.5, 7, 8.25], whole = [5, 12, 73192, 8];
+  for (const format of ['"US$"0', '"USD"0', '"CHF"0', '"kr"0', '"R$"0', '"A$"0', '"CHF "0', '"€"0', '00" mg"', '000" CFU"', '00"h"', '00\\ \\m\\g', '00" %"',
+    '0\\ 000', '0" "000', '#\\ 000', '0\\ 000" CFU"', '"CHF"0\\ 000', '0\\ 000\\ "kr"']) {
+    for (const values of [prices, whole]) {
+      const app = loadApp();
+      assert.deepEqual(formattedColumn(app, values.map(v => [v, format])), values, format);
+      assert.deepEqual(toPlain(app.state.colTypes), ['numeric'], format);
+    }
+  }
+  // the .xlsx written back: an average sees every cell
+  const app = loadApp();
+  const read = formattedColumn(app, prices.map(v => [v, '"US$"0']));
+  assert.deepEqual(cellsOf(xlsxRoundTrip(app, [['price'], ...read.map(v => [v])]), 'A', 4).map(c => [c.t, c.v]), prices.map(v => ['n', v]));
+});
+
+test('DAT-V3-02: a column is wholly identifiers as shown or wholly stored numbers, never both', () => {
+  const app = loadApp();
+  const mrn = '"MRN-"0000', cases = [
+    [[[42, mrn], [43, mrn]], ['MRN-0042', 'MRN-0043']],
+    [[[42, '00000'], [90210, 'General'], [1234, '#,##0']], ['00042', '90210', '1234']],   // whole numbers beside identifiers: nothing lost as text
+    [[[42, mrn], [43.5, mrn], [44, mrn]], [42, 43.5, 44]],                                // a fraction: these are measurements
+    [[[5, '"D"0'], [5.5, '"D"0'], [7, 'General']], [5, 5.5, 7]],
+    [[[42, '00000'], [7.25, 'General']], [42, 7.25]],
+  ];
+  cases.forEach(([cells, expected]) => assert.deepEqual(formattedColumn(app, cells), expected));
+  // a number in the header row does not decide for the column below it
+  const ws = app.XLSX.utils.aoa_to_sheet([[0.5], [42], [43]]);
+  ws.A2.z = ws.A3.z = mrn;
+  assert.deepEqual(toPlain(app.sheetToRows(app.XLSX.read(app.XLSX.write({ SheetNames: ['s'], Sheets: { s: ws } }, { type: 'array', bookType: 'xlsx' }), { type: 'array', cellNF: true }).Sheets.s)),
+    [[0.5], ['MRN-0042'], ['MRN-0043']]);
 });
