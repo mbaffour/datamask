@@ -893,7 +893,7 @@ td.is-mod-vault  { color: var(--purple); }
 
 const state = {
   workbook:       null,
-  fromSpreadsheet: false,   // the data came from .xlsx/.xls, so text cells were text there (DAT-V2-01)
+  fromSpreadsheet: false,   // the data came from a real workbook, so text cells were text there (DAT-V2-01)
   activeSheet:    null,
   rawData:        [],
   headers:        [],
@@ -1138,6 +1138,13 @@ function decodeText(buffer) {
   }
 }
 
+/** Real workbooks (.xlsx is a ZIP, .xls an OLE file or older) have zero bytes near the start; text has none, except UTF-16. */
+function holdsBinary(buffer) {
+  const b = new Uint8Array(buffer).subarray(0, 512);
+  const utf16 = (b[0] === 0xFF && b[1] === 0xFE) || (b[0] === 0xFE && b[1] === 0xFF);
+  return !utf16 && b.includes(0);
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // NOTIFICATIONS
 // ══════════════════════════════════════════════════════════════════════
@@ -1227,17 +1234,19 @@ function handleFile(file) {
         injectParsedData(parsed, state.fileName);
         return;
       }
-      if (ext === 'csv') {
-        const { text, note } = decodeText(e.target.result);
-        state.encodingNote = note;
+      // Some programs save a plain-text or HTML table under a spreadsheet name: read it as text, like CSV (DAT-V3-01).
+      let table = null, note = '';
+      if (ext === 'csv' || !holdsBinary(e.target.result)) {
+        const decoded = decodeText(e.target.result);
         // raw:true reads every cell as literal text (DM-3).
-        state.workbook = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
-        state.fromSpreadsheet = false;
-      } else {
-        // cellNF keeps number formats, needed to spot zero-padded identifiers.
-        state.workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true, cellNF: true });
-        state.fromSpreadsheet = true;
+        const read = XLSX.read(decoded.text.replace(/^\uFEFF/, ''), { type: 'string', raw: true });
+        // An XML spreadsheet is text too, but its cells say whether they are text or numbers (as in SYLK and DIF).
+        if (ext === 'csv' || !read.bookType || read.bookType === 'html') { table = read; note = decoded.note; }
       }
+      state.encodingNote = note;
+      // cellNF keeps number formats, needed to spot zero-padded identifiers.
+      state.workbook = table || XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true, cellNF: true });
+      state.fromSpreadsheet = !table;
       openWorkbook();
     } catch (err) {
       console.error(err);

@@ -526,3 +526,50 @@ test('DAT-V1-07: a dropped time of day is announced, on loading and with the res
   assert.match(app.runMessages(app.state.lastRunReport).join(' '), /Time of day dropped.*when \(2\)/);
   assert.match(app.reportToText(app.state.lastRunReport), /time_of_day_dropped=2/);
 });
+
+// ── Close-out ───────────────────────────────────────────────────────────
+
+/** Load a file through the page's own file handler; the rows read, header first. */
+function loadFile(app, name, content) {
+  app.handleFile({ name, bytes: typeof content === 'string' ? new TextEncoder().encode(content) : new Uint8Array(content) });
+  return toPlain(app.state.rawData);
+}
+
+test('DAT-V3-01: a text or HTML table under a spreadsheet name keeps its IDs as written', () => {
+  const rows = [
+    ['well', 'sample', 'clone', 'sid', 'od', 'gene', 'range', 'unit'],
+    ['A01', '1.1', '1E1', '00042', '0.50', '1234567890123456789', '1-2', 'µg'],
+    ['A02', '1.10', '1E2', '00043', '0.61', '1234567890123456788', '3/4', 'µg'],
+    ['A03', '1.2', '3E5', '00044', '0.72', '1234567890123456787', '5-6', 'µg'],
+  ];
+  const lines = sep => rows.map(r => r.join(sep)).join('\n') + '\n';
+  const html = `<html><body><table>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></body></html>`;
+  const files = { 'tab.xls': lines('\t'), 'tab.tab': lines('\t'), 'comma.xlsx': lines(','), 'html.xls': html, 'first.csv': lines(','),
+    'pk.xls': 'PK' + lines('\t'),                                               // begins with the letters of a ZIP file
+    'utf16.xls': [0xFF, 0xFE, ...Buffer.from(lines('\t'), 'utf16le')] };        // "Unicode text"
+  for (const [name, content] of Object.entries(files)) {
+    const app = loadApp();
+    assert.deepEqual(loadFile(app, name, content).slice(1), rows.slice(1), name);
+    assert.equal(app.state.fromSpreadsheet, false, name);
+    app.state.maskedData = app.state.rawData.slice(1);
+    app.exportAs('csv', 'f');
+    assert.equal(app.downloads.at(-1).text.replace(/^\uFEFF/, '').trim().split(/\r?\n/)[2], rows[2].join(','), name);
+    // .xlsx: the IDs stay text and are named on screen, the measurements are numbers
+    const ws = xlsxRoundTrip(app, toPlain(app.state.rawData));
+    ['B', 'C', 'D', 'F'].forEach(c => assert.deepEqual(cellsOf(ws, c, 3).map(x => [x.t, x.v]), rows.slice(1).map(r => ['s', r['ABCDEF'.indexOf(c)]]), name + ' ' + c));
+    assert.deepEqual(cellsOf(ws, 'E', 3).map(x => [x.t, x.v]), [['n', 0.5], ['n', 0.61], ['n', 0.72]], name);
+    assert.match(app.$('toastContainer').log.join(' '), /Written as text.*sample, clone, sid, gene/);
+  }
+});
+
+test('DAT-V3-01: real workbooks are read as before, whichever format they are in', () => {
+  const table = [['id', 'num', 'code'], ['1.10', 5.5, '1001'], ['1.1', 6, '00042']];
+  const { XLSX } = loadApp();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(table), 'Data');
+  for (const bookType of ['xlsx', 'xlsb', 'biff8', 'biff5', 'biff4', 'biff2', 'xlml', 'ods', 'fods', 'sylk', 'dif']) {
+    const app = loadApp();
+    assert.deepEqual(loadFile(app, 'book.xls', XLSX.write(wb, { type: 'array', bookType })), table, bookType);
+    assert.equal(app.state.fromSpreadsheet, true, bookType);
+  }
+});

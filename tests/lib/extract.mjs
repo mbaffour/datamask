@@ -43,6 +43,7 @@ const EXPORT_NAMES = [
 const OPTIONAL_NAMES = [
   'setData', 'decodeText', 'runMessages', 'reportToText', 'exportMapping', 'safeSheetName',
   'xlsxValue', 'roundTo', 'looksLikeId', 'columnMode', 'formatDate', 'asDate',
+  'handleFile',
 ];
 
 /** A generic auto-vivifying fake DOM element — supports every method/property the
@@ -120,7 +121,10 @@ export function loadApp({ crypto = globalThis.crypto } = {}) {
     crypto,
     TextEncoder,
     TextDecoder,
+    Uint8Array,
     Uint32Array,
+    // Reads the test's { name, bytes } files, at once.
+    FileReader: class FileReader { readAsArrayBuffer(file) { this.onload({ target: { result: new Uint8Array(file.bytes).buffer } }); } },
     console,
     // Long timers (URL revocation, toast removal) must not hold the test process open.
     setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); if (ms > 1000) t.unref(); return t; },
