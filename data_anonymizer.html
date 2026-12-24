@@ -1061,9 +1061,30 @@ function parseDelimitedText(text) {
 }
 
 /**
+ * Does this number format build an identifier: zero padding (0000), digit groups joined by dashes
+ * (000-00-0000) or a code in front ("MRN-"0)? Not amounts, units, percentages or thousands (DAT-V1-06).
+ */
+const idFormats = new Map();   // a sheet has few formats and many cells
+function showsId(format) {
+  if (!idFormats.has(format)) idFormats.set(format, judgeFormat(format));
+  return idFormats.get(format);
+}
+function judgeFormat(format) {
+  const f = String(format || '').split(';')[0]
+    .replace(/\[[^\]]*\]/g, '')                                     // [Red], [<=9999999]
+    .replace(/"([^"]*)"|\\(.)/g, (_, quoted, escaped) => {
+      const text = quoted ?? escaped;
+      return /[a-z]\S*$/i.test(text) ? 'L' : /[-\/:_#]$/.test(text) ? '-' : ' ';
+    });
+  if (!/^[0#L() -]+$/.test(f)) return false;                       // a decimal point, comma, %, E, date ...
+  return /00/.test(f) || /[0#][ ()]*[L-][L() -]*[0#]/.test(f) || /L-?[0#]/.test(f);
+}
+
+/**
  * Convert a SheetJS worksheet into an array-of-arrays. Numeric cells keep their
  * STORED value, not the rounded display text (DAT-R1-03); the exception is a
- * zero-padded integer format such as 00000, whose text is the identifier (DM-3).
+ * format that builds an identifier, such as 00000 or "MRN-"0000, whose text is
+ * the identifier (DM-3, DAT-V1-06).
  * Dates stay real Date objects. Text (including everything from CSV, read with
  * raw:true) stays as written. Trailing blank rows are dropped.
  */
@@ -1083,7 +1104,7 @@ function sheetToRows(sheet) {
           // A time of day without a date arrives as a date in 1899: keep the text shown.
           v = cell.v.getUTCFullYear() < 1900 && cell.w !== undefined ? cell.w : cell.v;
         } else if (cell.t === 'n') {
-          v = /^0{2,}$/.test(cell.z || '') && cell.w !== undefined ? cell.w : cell.v;
+          v = cell.w !== undefined && (/^0{2,}$/.test(cell.z || '') || (Number.isInteger(cell.v) && showsId(cell.z))) ? cell.w : cell.v;
         } else {
           v = cell.w !== undefined ? cell.w : cell.v;
         }

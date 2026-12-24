@@ -483,3 +483,22 @@ test('DAT-V2-02: full-precision numbers are numbers in .xlsx, long IDs are not',
     assert.deepEqual(got.map(c => [c.t, c.v]), columns[n].map(t => isNumber ? ['n', Number(t)] : ['s', t]), n);
   });
 });
+
+test('DAT-V1-06: identifiers shown through a number format keep their form, measurements keep their value', () => {
+  const app = loadApp();
+  const cases = [
+    // [stored value, number format, expected cell]
+    [42, '"MRN-"0000', 'MRN-0042'], [123456789, '000-00-0000', '123-45-6789'], [12345678, '000\\-00\\-0000', '012-34-5678'],
+    [7, '"S"0', 'S7'], [21390001, '00000-0000', '02139-0001'], [5550100, '[<=9999999]###-####;(###) ###-####', '555-0100'],
+    [42, '00000', '00042'],
+    [1234.5678, '"$"#,##0.00', 1234.5678], [5.25, '0.0" mg"', 5.25], [12, '0" mg"', 12], [42, '"USD "0', 42],
+    [1234567, '#\\ ##0', 1234567], [0.5, '0%', 0.5], [1234567, '#,##0', 1234567], [1234567, '#"."##0', 1234567], [1e-6, '0.00E+00', 1e-6],
+    [-5, '0;[Red]\\-0', -5], [7.25, '"MRN-"0000', 7.25], [3, 'General', 3],
+  ];
+  const ws = app.XLSX.utils.aoa_to_sheet([['v'], ...cases.map(c => [c[0]])]);
+  cases.forEach((c, i) => { ws['A' + (i + 2)].z = c[1]; });
+  const wb = app.XLSX.utils.book_new();
+  app.XLSX.utils.book_append_sheet(wb, ws, 'Data');
+  const read = app.XLSX.read(new Uint8Array(app.XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), { type: 'array', cellDates: true, cellNF: true });
+  assert.deepEqual(toPlain(app.sheetToRows(read.Sheets.Data)).slice(1).map((r, i) => [cases[i][1], r[0]]), cases.map(c => [c[1], c[2]]));
+});
