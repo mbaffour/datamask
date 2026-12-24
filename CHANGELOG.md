@@ -2,6 +2,34 @@
 
 All notable changes to DataMask are documented in this file.
 
+## [1.2.0] — 2026-12-24
+
+### Fixed: privacy and data integrity
+- Numbers change: cells that do not fit a selected numeric or date column are now replaced by labels instead of being exported as written, and column types are judged from every row, not the first 200. Example: 30 text MRNs and 50 names in two numeric columns used to come out verbatim; all 80 are now labels. `NA`, `N/A`, `NaN`, `null`, `ND`, `.`, `-` are kept and counted. A column with more than 15% non-numbers is now wholly labelled even if its first 200 rows were numeric.
+- Numbers change: negative numbers in CSV, TSV, TXT and clipboard output are no longer prefixed with an apostrophe (`'-0.79` is now `-0.79`). Real formulae, and cells starting with tab or CR, are still neutralised.
+- Numbers change: `.xlsx` numeric cells are read and written as their stored value, not their display text (`0.123456789` formatted `0.00` used to export as `0.12`; twelve 13-digit IDs used to merge into `1.23457E+12`). Zero-padded formats such as `00000` stay text. `.tsv` files are now read as text, like CSV.
+- Numbers change: blank and whitespace-only cells no longer count as 0 in Shuffle, Replace and Vault (a column of 50 to 59 with a third blank had a shuffled mean of 36.9 instead of 54.5).
+- Numbers change: dates in unselected `.xlsx` columns no longer move with the computer's time zone (`2024-01-15` exported as `2024-01-14 18:00` in US Central).
+- Numbers change: Shuffle now moves the original values, ignoring noise, decimals and sign (100 signed values summing to -10.0 came out summing to 15.6).
+- Numbers change: decimal places default to Auto (Lite and Vault), following each column's own precision; molar values of 1e-6 to 2e-5 used to become 0. Set the slider to 2 to get the old rounding.
+- Numbers change: passphrase labels are 16 characters instead of about 6 (two different IDs could share one label). Files labelled with 1.1.0 and the same passphrase will not match 1.2.0 labels.
+- Numbers change: ISO dates (`2024-01-02`) and slash dates whose day/month order is provable are now date-shifted in CSV, TXT and pasted data (they were labelled).
+- Numbers change: a date shift is now 1 to 365 days either way, never 0 (about 1 row in 731 kept its real date).
+- Numbers change: "values anonymized" counts only values that differ numerically from the original, and blanks are excluded.
+- A passphrase typed after a first run is applied; Start over clears both phrases.
+- Settings and mapping no longer carry over between sheets, files or column selections.
+- `.xlsx` download with a long or unusual name; Latin-1 files; repeated headers in JSON; `__proto__` values; empty and header-only files.
+
+### Added
+- "Labels" per column (suggested for ID-like integer columns); "Keep dates together by" a subject column.
+- Result notes: not-masked columns, labelled and missing cells, unchanged and rounded-to-zero warnings. The run report records version, settings and per-column counts.
+- "Different file" button; notices for ambiguous dates, YYYYMMDD and decimal commas.
+
+### Changed
+- Enter on a button or card no longer runs the masking; phone layout fits 390 px; no false "HTTP" warning from a double-clicked file.
+- Vault hashes in batches: 50,000 rows by 10 columns went from 6.0 s to 1.8 s, with the same values for the same phrase. Lite and Strong on that table went from about 0.1 s to 0.3 s because every cell is now checked and counted.
+- Landing page and blog use system fonts with a CSP (no Google Fonts); README claims corrected.
+
 ## [1.1.0] — 2026-09-14
 
 Fixes for the 2026-09 security/correctness audit (`AUDIT-2026-09.md`). Full

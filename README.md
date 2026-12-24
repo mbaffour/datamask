@@ -27,7 +27,7 @@ If you need a formal disclosure-control guarantee, use a purpose-built statistic
 | Type | Detected when | Masking |
 |------|---------------|---------|
 | **Numeric** | mostly parses as a number | Lite / Strong / Vault (see below) |
-| **Date** | mostly real spreadsheet dates | A per-row day offset (same subject shifted consistently, so intervals between that row's own dates are preserved); output is always an ISO date, never a raw timestamp |
+| **Date** | spreadsheet date cells, `YYYY-MM-DD` text, or slash dates whose day/month order is provable | A shift of 1 to 365 days, one per row (or per subject, see below); output is an ISO date |
 | **Text** | mostly non-numeric strings | Replaced with a `SAMPLE_xxx` label |
 | **Mixed** | a blend of numeric and non-numeric values (e.g. an MRN column, or a sex column coded `M`/`F`/`1`) | Also replaced with a `SAMPLE_xxx` label — mixed columns are **not** silently skipped |
 
@@ -55,10 +55,10 @@ Download masked data as `.xlsx`, `.csv`, `.tsv`, `.txt`, or `.json` — with a c
 By default every selected column uses the global mode. Optionally, assign a different tier to individual numeric columns — e.g. keep identifiers in **Vault** while lightly perturbing measurements in **Lite** — from the collapsible "Per-column mode overrides" panel. (Date columns always use the date-shift engine regardless of this setting.)
 
 ### Downloadable run report
-After each run you can download a reproducibility log (JSON or plain text) listing which columns were masked, the mode(s) used, row/column counts, and a timestamp. If a selected column's values come out identical to the original for every row, the report flags it and the UI shows a warning — that's treated as a bug, not a quiet success. The report contains **no original values**.
+After each run you can download an audit log (JSON or plain text) with the version, the settings used (never the passphrase or Vault phrase), the unmasked columns, and per column how many values changed, stayed the same, were blank, were kept as missing-value words, were labelled, or were rounded to zero. The page warns when selected values come out unchanged. Random runs cannot be reproduced from the log. It contains **no original values**.
 
 ### Additional capabilities
-- Drag-and-drop or click-to-browse file upload (`.xlsx`, `.xls`, `.csv`, `.txt`)
+- Drag-and-drop or click-to-browse file upload (`.xlsx`, `.xls`, `.csv`, `.tsv`, `.txt`)
 - Paste raw CSV/TSV/semicolon-CSV directly from clipboard, with correct handling of quoted fields, embedded delimiters, and embedded newlines
 - Copy masked output to clipboard as CSV
 - Re-anonymize output for additional rounds of obfuscation (does not touch the existing text-label mapping)
@@ -71,7 +71,7 @@ After each run you can download a reproducibility log (JSON or plain text) listi
 - No backend, no server, no telemetry, no fonts or scripts loaded from a CDN
 - A `Content-Security-Policy` meta tag blocks the page from making any network request at all
 - No data retained between sessions
-- Vault mode warns when running on HTTP (requires HTTPS or localhost for `crypto.subtle`)
+- Vault mode needs a secure context (the file opened directly, HTTPS or localhost)
 
 ---
 
@@ -90,7 +90,7 @@ start data_anonymizer.html  # Windows
 **Option 2 — Download both files, keeping the folder structure:**
 Download `data_anonymizer.html` *and* the `vendor/` folder (with `xlsx.full.min.js` inside it) into the same directory, then open `data_anonymizer.html`.
 
-**Option 3 — Serve locally (recommended for Vault mode):**
+**Option 3 — Serve locally:**
 ```bash
 # Python 3, from the repo root
 python -m http.server 8080
@@ -115,12 +115,14 @@ Applies one of four simple transformations per selected numeric column:
 - **Random Noise** — adds a ±% delta to each value
 - **Shuffle** — randomly reorders values within the column (Fisher-Yates, unbiased)
 - **Random Replace** — replaces each value with a random value in the column's min/max range
-- **Scale & Shift** — multiplies by a random factor and adds a random offset
+- **Scale & Shift** — a random factor and offset drawn separately for every cell (so it is noise, not a linear rescaling)
 
-Controls: noise intensity, decimal places, sign preservation.
+Controls: noise intensity, decimal places, sign preservation (none of them apply to Shuffle, which moves the original values).
+
+Decimal places default to **Auto**: each column keeps its own precision (whole numbers stay whole).
 
 ### Strong
-Three-pass pipeline per numeric column:
+Four-step pipeline per numeric column:
 1. Normalize to [0, 1]
 2. Apply a random sigmoid distortion (`1 / (1 + e^(-k*(v-x0)))`) with random `k` and `x0`
 3. Cross-mix with adjacent selected columns at a configurable blend ratio
@@ -139,7 +141,11 @@ For each numeric cell:
 No key is ever stored, and the originals cannot be recovered from the output. But **this is synthetic noise, not de-identified data** — each column is generated independently, so correlations between columns and relationships within a row (e.g. "this subject's two measurements always move together") are not preserved. Don't run analyses that depend on those relationships surviving.
 
 ### Date
-Selected date columns are shifted by a per-row random day offset (the same offset for every date column in that row), so a given subject's dates all move together — preserving intervals like "days between diagnosis and follow-up" — while the actual dates are no longer real. Output is always written as an ISO date (`YYYY-MM-DD`); it is never left as a raw millisecond timestamp.
+Every date column in a row gets the same shift, so intervals within a row (diagnosis to follow-up) are preserved. Rows are independent by default: **if one subject has several rows, the time between those rows is lost** unless you choose the subject column under *Keep dates together by*. Output is an ISO date (`YYYY-MM-DD`).
+
+## Cells that do not fit their column
+
+In a selected numeric or date column, any entry that is not a number or date (including `<0.5`) is replaced by a label. `NA`, `N/A`, `NaN`, `null`, `ND`, `.` and `-` are treated as missing values and kept. Both are counted on screen and in the log.
 
 ---
 
@@ -148,6 +154,7 @@ Selected date columns are shifted by a per-row random day offset (the same offse
 Requires a modern browser (Chrome 90+, Firefox 88+, Safari 14+, Edge 90+).
 
 Vault mode requires `crypto.subtle`, which is available on:
+- the file opened directly (`file://`)
 - `https://` origins
 - `http://localhost` (local development)
 

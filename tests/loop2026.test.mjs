@@ -325,3 +325,14 @@ test('DAT-R1-29: __proto__ as a value is labelled, and trailing blank rows are d
   ws['!ref'] = 'A1:A100000';
   assert.equal(app.sheetToRows(ws).length, 2);
 });
+
+test('DAT-R1-19: after a second pass the report still describes the file against the original', async () => {
+  const app = withData([['name', 'v'], ['Ann Synthetic', '10'], ['Ben Synthetic', '20']], ['name', 'v']);
+  await run(app);
+  const first = app.state.maskedData;
+  const { masked } = await app.runAnonymization(first, null, { rebuildTextMap: false, shiftDates: false });
+  app.buildRunReport(app.rows, masked, ['lite'], { passes: 2, notRemasked: ['name'] });
+  assert.equal(report(app, 'name').values_changed, 2);
+  assert.equal(app.state.lastRunReport.passes, 2);
+  assert.deepEqual(toPlain(app.state.lastRunReport.not_remasked_in_later_passes), ['name']);
+});

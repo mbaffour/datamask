@@ -570,7 +570,7 @@ td.is-mod-vault  { color: var(--purple); }
 @media (max-width: 480px) {
   .ctrl-row { flex-wrap: wrap; row-gap: 0.4rem; }
   .ctrl-row input[type="text"], .ctrl-row select { min-width: 0; max-width: 100%; }
-  .ctrl-row .small-note { flex-basis: 100%; }
+  .ctrl-row .small-note, .ctrl-row input[type="text"] { flex-basis: 100%; }
   .steps .step { min-width: 0; flex: 0 0 auto; padding: 0.65rem 0.6rem; }
   .steps .step.active { flex: 1 1 auto; }
   .steps .step:not(.active) { font-size: 0; }
@@ -2216,7 +2216,7 @@ $('runMask').addEventListener('click', async () => {
     const badges = modesUsed.map(m =>
       `<span class="notice ${MODE_CLS[m]}" style="display:inline-flex;margin:0 .4rem .4rem 0"><span>${MODE_LABELS[m]} mode</span></span>`
     ).join('');
-    $('modeUsed').innerHTML = badges + (modesUsed.length > 1
+    $('modeUsed').innerHTML = badges + (state.lastRunReport.per_column_overrides
       ? '<div class="panel-sub" style="margin:0">Per-column overrides were applied — different columns used different modes.</div>' : '');
     showRunSummary(changed, rows);
     renderResult();

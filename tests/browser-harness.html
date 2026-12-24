@@ -51,6 +51,10 @@ frame.addEventListener('load', async () => {
     record('DAT-R1-16: step 4 fits 390 px', overflow() <= 390, overflow());
     const masked = [...d.querySelectorAll('#resultTable tbody tr:first-child td')].map(td => td.className);
     record('DAT-R1-30: result colour follows the column', masked[1] === 'is-mod-lite' && masked[0] === '', JSON.stringify(masked));
+    w.confirm = () => true;
+    $('reAnonymize').click();
+    await sleep(200);
+    record('DAT-R1-19: a second pass names what was not masked again', /Not masked again: visit/.test(toasts()) && !/: 0 values/.test($('doneMsg').textContent), toasts() + ' ' + $('doneMsg').textContent);
     $('dlXlsx').click();
     await sleep(50);
     $('modalConfirm').click();
