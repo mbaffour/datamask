@@ -1085,24 +1085,26 @@ function judgeFormat(format) {
       if (/[\p{Sc}%]/u.test(text)) return '$';                       // US$, R$, €, %: never an identifier
       if (CURRENCY.test(text)) return ' ';
       if (/[a-z]\S*$/i.test(text)) return /^[\sa-zµ°]/.test(text) ? 'u' : 'L';   // u: may be a unit (mg, or CFU after a space)
-      return /[-\/:_#]$/.test(text) ? '-' : ' ';
+      return /[-\/:_#]$/.test(text) ? '-' : /[a-z]/i.test(text) ? 'w' : ' ';    // w: a word and a space, as in "Plate "
     });
   if (/^[ 0#]*[0#](?: +[uL]|u)[uL ]*$/.test(shown)) return false;  // a number and its unit
-  if (/^ *#*0?(?: [0#]{3})+[uL ]*$/.test(shown)) return false;     // thousands
-  const f = shown.replace(/u/g, 'L');
+  if (/^ *#*[0#](?: [0#]{3})+[uL ]*$/.test(shown)) return false;  // thousands: 0 000, but not "Plate "000
+  const f = shown.replace(/u/g, 'L').replace(/w/g, ' ');
   if (!/^[0#L() -]+$/.test(f)) return false;                       // a decimal point, comma, %, E, date ...
   return /00/.test(f) || /[0#][ ()]*[L-][L() -]*[0#]/.test(f) || /L-?[0#]/.test(f);
 }
 
 /** A numeric cell whose shown text is the identifier. */
-const isIdCell = cell => cell.w !== undefined && (/^0{2,}$/.test(cell.z || '') || (Number.isInteger(cell.v) && showsId(cell.z)));
+const isPadded = cell => /^0{2,}$/.test(cell.z || '');
+const isIdCell = cell => cell.w !== undefined && (isPadded(cell) || (Number.isInteger(cell.v) && showsId(cell.z)));
 
 /**
  * Convert a SheetJS worksheet into an array-of-arrays. Numeric cells keep their
  * STORED value, not the rounded display text (DAT-R1-03); the exception is a
  * format that builds an identifier, such as 00000 or "MRN-"0000, whose text is
  * the identifier (DM-3, DAT-V1-06). Decided for the whole column, so that its numbers
- * are never part text, part number: as text if it has such cells and no measured fraction (DAT-V3-02).
+ * are never part text, part number: as text if it has such cells, unless a fraction shows that
+ * they are measurements; plain padding (00000) is always an identifier (DAT-V3-02).
  * Dates stay real Date objects. Text (including everything from CSV, read with
  * raw:true) stays as written. Trailing blank rows are dropped.
  */
@@ -1111,7 +1113,7 @@ function sheetToRows(sheet) {
   if (!ref) return [];
   const range = XLSX.utils.decode_range(ref);
   const rows = [];
-  const idCols = new Set(), fractionCols = new Set();   // below the header row
+  const idCols = new Set(), paddedCols = new Set(), fractionCols = new Set();   // below the header row
   const at = (r, c) => sheet[XLSX.utils.encode_cell({ r, c })];
   let used = 0;
   for (let r = range.s.r; r <= range.e.r; r++) {
@@ -1127,7 +1129,7 @@ function sheetToRows(sheet) {
           v = cell.v;
           const isId = isIdCell(cell);
           if (r === range.s.r) { if (isId) v = cell.w; }
-          else if (isId) idCols.add(c);
+          else if (isId) { idCols.add(c); if (isPadded(cell)) paddedCols.add(c); }
           else if (!Number.isInteger(v)) fractionCols.add(c);
         } else {
           v = cell.w !== undefined ? cell.w : cell.v;
@@ -1140,7 +1142,7 @@ function sheetToRows(sheet) {
   }
   rows.length = used;
   idCols.forEach(c => {
-    if (fractionCols.has(c)) return;
+    if (fractionCols.has(c) && !paddedCols.has(c)) return;
     for (let i = 1; i < used; i++) {
       const cell = at(range.s.r + i, c);
       if (cell && cell.t === 'n') rows[i][c - range.s.c] = isIdCell(cell) ? cell.w : String(cell.v);

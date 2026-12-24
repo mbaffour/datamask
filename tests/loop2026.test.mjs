@@ -499,7 +499,8 @@ test('DAT-V1-06: identifiers shown through a number format keep their form, meas
     // [stored value, number format, expected cell]
     [42, '"MRN-"0000', 'MRN-0042'], [123456789, '000-00-0000', '123-45-6789'], [12345678, '000\\-00\\-0000', '012-34-5678'],
     [7, '"S"0', 'S7'], [21390001, '00000-0000', '02139-0001'], [5550100, '[<=9999999]###-####;(###) ###-####', '555-0100'],
-    [42, '00000', '00042'],
+    [42, '00000', '00042'], [42, '"Plate "000', 'Plate 042'], [42, '"MRN "000', 'MRN 042'], [42, '"No. "000', 'No. 042'], [42, '"Plate "000" A"', 'Plate 042 A'], [42, '"CAD"0000', 'CAD0042'],
+    [42042, '000\\ 000', '042 042'],
     [1234.5678, '"$"#,##0.00', 1234.5678], [5.25, '0.0" mg"', 5.25], [12, '0" mg"', 12], [42, '"USD "0', 42],
     [1234567, '#\\ ##0', 1234567], [0.5, '0%', 0.5], [1234567, '#,##0', 1234567], [1234567, '#"."##0', 1234567], [1e-6, '0.00E+00', 1e-6],
     [-5, '0;[Red]\\-0', -5], [7.25, '"MRN-"0000', 7.25], [3, 'General', 3],
@@ -603,7 +604,7 @@ test('DAT-V3-02: a column is wholly identifiers as shown or wholly stored number
     [[[42, '00000'], [90210, 'General'], [1234, '#,##0']], ['00042', '90210', '1234']],   // whole numbers beside identifiers: nothing lost as text
     [[[42, mrn], [43.5, mrn], [44, mrn]], [42, 43.5, 44]],                                // a fraction: these are measurements
     [[[5, '"D"0'], [5.5, '"D"0'], [7, 'General']], [5, 5.5, 7]],
-    [[[42, '00000'], [7.25, 'General']], [42, 7.25]],
+    [[[42, '00000'], [7.25, 'General']], ['00042', '7.25']],                              // plain padding: leading zeros are never lost
   ];
   cases.forEach(([cells, expected]) => assert.deepEqual(formattedColumn(app, cells), expected));
   // a number in the header row does not decide for the column below it
