@@ -91,6 +91,21 @@ frame.addEventListener('load', async () => {
       again.passes === 2 && nameCol.values_changed === 2 && nameCol.values_unchanged === 0,
       JSON.stringify([again.passes, nameCol.values_changed, nameCol.values_unchanged]));
 
+    // DAT-V1-08: with only label columns selected there is nothing to mask a second time.
+    $('backTo3').click(); $('backTo2').click(); $('clearSel').click();
+    d.querySelectorAll('.col-cb')[0].click();
+    $('toStep3').click(); $('runMask').click();
+    await sleep(200);
+    $('toastContainer').textContent = '';
+    const before = $('resultTable').textContent;
+    $('reAnonymize').click();
+    await sleep(200);
+    $('dlReportJson').click(); await sleep(50); $('modalConfirm').click(); await sleep(50);
+    const none = JSON.parse(await blobs.at(-1).text());
+    record('DAT-V1-08: Re-anonymize with only labels says nothing was masked again and counts no pass',
+      /Nothing to mask again/.test(toasts()) && !/Second pass applied/.test(toasts()) && none.passes === 1 && $('resultTable').textContent === before,
+      toasts() + ' passes ' + none.passes);
+
     // DAT-R1-24: an empty file is refused with a message.
     $('startOver').click();
     const dt = new w.DataTransfer();

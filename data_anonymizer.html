@@ -2631,6 +2631,14 @@ $('dlReportTxt').addEventListener('click',  () => exportReport('txt'));
 $('reAnonymize').addEventListener('click', async () => {
   if (!state.maskedData.length) return;
 
+  // Labels and shifted dates are not masked again; say which columns that is.
+  const notRemasked = [...state.selectedCols].filter(ci => ['labels', 'date'].includes(columnMode(ci)))
+    .map(ci => state.headers[ci] || 'col_' + (ci + 1));
+  if (notRemasked.length === state.selectedCols.size) {
+    notify(`Nothing to mask again: a second pass changes only numeric columns, and ${notRemasked.join(', ')} already ${notRemasked.length === 1 ? 'has' : 'have'} labels or shifted dates. The output is unchanged.`, 'info', 6000);
+    return;
+  }
+
   // Re-anonymizing feeds the already-masked rows back through the engines for another
   // pass. The original→label text mapping must NOT be rebuilt from those rows (they
   // contain SAMPLE_xxx placeholders, not real values) — see runAnonymization's
@@ -2654,9 +2662,6 @@ $('reAnonymize').addEventListener('click', async () => {
   try {
     // rebuildTextMap:false — preserve the existing original→label map as-is rather than
     // rebuilding it from these already-masked rows (DM-6).
-    // Labels and shifted dates are not masked again; say which columns that is.
-    const notRemasked = [...state.selectedCols].filter(ci => ['labels', 'date'].includes(columnMode(ci)))
-      .map(ci => state.headers[ci] || 'col_' + (ci + 1));
     const earlier = state.lastRunReport ? state.lastRunReport.modes_used : [];
     const { masked, modesUsed } = await runAnonymization(rows, vaultProgressCb, { rebuildTextMap: false, shiftDates: false });
     state.maskedData = masked;
