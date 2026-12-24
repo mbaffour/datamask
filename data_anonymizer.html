@@ -922,6 +922,8 @@ const $     = id     => document.getElementById(id);
 // timestamp, which would otherwise get bucketed as a numeric column and masked
 // with numeric noise applied directly to the timestamp (see detectType/DM-4).
 const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+// Digits with . or , separators, an exponent and a percent sign: safe to export unprefixed.
+const SIGNED_DATA = /^[+-]?(\d+([.,]\d+)*\.?|[.,]\d+)([eE][+-]?\d+)?%?$/;
 // Plain decimal notation only: whitespace-only, hex, 'Infinity' and 1e999 are not numbers.
 const isNum = v => {
   if (typeof v === 'number') return Number.isFinite(v);
@@ -2254,8 +2256,8 @@ $('runMask').addEventListener('click', async () => {
  *  with an apostrophe so spreadsheet apps treat it as literal text instead of evaluating
  *  it as a live formula when the exported file is opened (DM-15). */
 function neutralizeFormula(s) {
-  // A plain number such as -0.79 is data, not a formula (DAT-R1-02).
-  if (PLAIN_NUMBER.test(s.trim()) && !/^[\t\r]/.test(s) || s === '-') return s;
+  // Signed numbers (-0.79, -0,100, -1%) and a lone + or - are data, not formulae (DAT-R1-02).
+  if (s === '-' || s === '+' || (SIGNED_DATA.test(s.trim()) && !/^[\t\r]/.test(s))) return s;
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
 

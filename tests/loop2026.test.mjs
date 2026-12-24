@@ -83,6 +83,16 @@ function sheetFrom(XLSX) {
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
 }
 
+test('DAT-V1-04: decimal commas, percentages and a lone + export unchanged', () => {
+  const app = withData([['a'], ['x']], []);
+  for (const s of ['-0,100', '-1%', '+2.5%', '-12,5%', '-1,234.5', '+', '-']) assert.equal(app.neutralizeFormula(s), s);
+  for (const s of ['-1%+A1', '-1,2+cmd', '+-1', '-%', '- 1+1', '+,', '=1,5', '@1%']) assert.equal(app.neutralizeFormula(s), "'" + s);
+  app.state.headers = ['logfc', 'pct', 'growth'];
+  app.state.maskedData = [['-0,100', '-1%', '+']];
+  app.exportAs('csv', 'f');
+  assert.equal(app.downloads.at(-1).text, 'logfc,pct,growth\n"-0,100",-1%,+');
+});
+
 test('DAT-R1-03: .xlsx numbers keep their stored value and export as numbers', () => {
   const app = loadApp();
   const wb = app.XLSX.read(new Uint8Array(sheetFrom(app.XLSX)), { type: 'array', cellDates: true, cellNF: true });
