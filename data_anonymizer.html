@@ -966,6 +966,11 @@ function asDate(v, order) {
   if (!m) return null;
   return order === 'DMY' ? utcDate(+m[3], +m[2], +m[1]) : utcDate(+m[3], +m[1], +m[2]);
 }
+/** A date that also carries a time other than midnight: the date shift writes the day only (DAT-V1-07). */
+function hasTime(v, order) {
+  const d = asDate(v, order);
+  return d !== null && Math.round(d.getTime() / 1000) % 86400 !== 0;
+}
 /** 'DMY' / 'MDY' only when some value proves it (a part above 12); otherwise null. */
 function slashOrder(values) {
   let first = 0, second = 0;
@@ -1352,6 +1357,7 @@ function findDataNotes(rows) {
     const type = state.colTypes[ci];
     if (state.dateOrder[ci]) notes.push(`${name}: read as ${state.dateOrder[ci] === 'DMY' ? 'day/month/year' : 'month/day/year'} dates; shifted dates are written as YYYY-MM-DD.`);
     else if (type !== 'date' && share(SLASH_DATE) > 0.85) notes.push(`${name}: looks like slash dates, but no value shows whether the day or the month comes first. They are treated as text (labels). Use YYYY-MM-DD to have them date-shifted.`);
+    if (type === 'date' && values.some(v => hasTime(v, state.dateOrder[ci]))) notes.push(`${name}: has times of day. If you mask this column, only the shifted date is written and the time is lost, so hours between time points cannot be worked out afterwards.`);
     if (type === 'numeric' && values.every(v => /^(19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(String(v).trim()))) notes.push(`${name}: looks like dates written as YYYYMMDD. They are treated as plain numbers, so noise would turn them into non-dates. Use YYYY-MM-DD to have them date-shifted.`);
     // 100,500 may be 100500 or 100.5: only 0,512 or a group that is not three digits settles it (DAT-V1-05).
     if (share(/^[+-]?[1-9]\d{0,2}(,\d{3})+$/) > 0.85 && share(/^[+-]?(0+,\d+|\d+,(\d{1,2}|\d{4,}))$/) === 0) notes.push(`${name}: has commas that may be thousands separators (100,500 = 100500) or decimal commas (100,500 = 100.5). They are treated as text (labels). Remove thousands separators, or write a decimal comma as a dot, before loading to mask them as numbers.`);
@@ -2145,7 +2151,7 @@ function buildRunReport(rows, masked, modesUsed, extra = {}) {
       mode:           columnMode(ci),
       overridden:     Boolean(state.colModeOverrides[ci]),
       values_changed: 0, values_unchanged: 0, blank: 0,
-      missing_kept: 0, labelled_non_conforming: 0, rounded_to_zero: 0,
+      missing_kept: 0, labelled_non_conforming: 0, rounded_to_zero: 0, time_of_day_dropped: 0,
     };
     const numericEngine = !isLabelColumn(ci) && c.type === 'numeric';
     masked.forEach((row, ri) => {
@@ -2153,6 +2159,7 @@ function buildRunReport(rows, masked, modesUsed, extra = {}) {
       if (isBlank(orig)) { c.blank++; return; }
       if (!isLabelColumn(ci) && isMissing(orig)) { c.missing_kept++; return; }
       if (!isLabelColumn(ci) && needsLabel(ci, orig)) c.labelled_non_conforming++;
+      if (c.mode === 'date' && hasTime(orig, state.dateOrder[ci])) c.time_of_day_dropped++;
       if (sameValue(orig, row[ci])) c.values_unchanged++;
       else {
         c.values_changed++;
@@ -2205,6 +2212,8 @@ function runMessages(report) {
   if (labelled) msgs.push(`Not a number or date, replaced by a label: ${labelled}. This includes entries such as <0.5.`);
   const missing = list('missing_kept', c => `${c.name} (${c.missing_kept})`);
   if (missing) msgs.push(`Missing-value words kept as they are: ${missing}.`);
+  const untimed = list('time_of_day_dropped', c => `${c.name} (${c.time_of_day_dropped})`);
+  if (untimed) msgs.push(`Time of day dropped, only the shifted date is written: ${untimed}.`);
   const unchanged = report.columns
     .filter(c => c.values_unchanged > 0.05 * (c.values_changed + c.values_unchanged))
     .map(c => `${c.name} (${c.values_unchanged} of ${c.values_changed + c.values_unchanged})`);
@@ -2592,7 +2601,7 @@ function reportToText(r) {
   L.push('Columns:');
   r.columns.forEach(c => {
     L.push(`  - [${c.index}] ${c.name}  (${c.type})  →  ${c.mode}${c.overridden ? '  [override]' : ''}`);
-    L.push('      ' + ['values_changed', 'values_unchanged', 'blank', 'missing_kept', 'labelled_non_conforming', 'rounded_to_zero']
+    L.push('      ' + ['values_changed', 'values_unchanged', 'blank', 'missing_kept', 'labelled_non_conforming', 'rounded_to_zero', 'time_of_day_dropped']
       .map(k => `${k}=${c[k]}`).join(', '));
   });
   L.push('');

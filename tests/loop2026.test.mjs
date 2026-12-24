@@ -513,3 +513,16 @@ test('DAT-V1-05: commas that may separate thousands are not called decimal comma
   }
   for (const name of ['od', 'mixed']) assert.match(note(name), /looks like decimal-comma numbers/);
 });
+
+test('DAT-V1-07: a dropped time of day is announced, on loading and with the result', async () => {
+  const table = [['when', 'day'], ['2024-01-15T13:30:00', '2024-01-15'], ['2024-01-16 00:00', '2024-01-16'], [new Date('2024-01-17T06:00:00Z'), '2024-01-17']];
+  const app = withData(table, ['when', 'day']);
+  assert.match(app.state.dataNotes.join(' '), /when: has times of day.*only the shifted date is written/);
+  assert.doesNotMatch(app.state.dataNotes.join(' '), /day: has times/);
+  const out = await run(app);
+  out.forEach(r => assert.match(r[0], /^\d{4}-\d{2}-\d{2}$/));
+  assert.equal(report(app, 'when').time_of_day_dropped, 2);
+  assert.equal(report(app, 'day').time_of_day_dropped, 0);
+  assert.match(app.runMessages(app.state.lastRunReport).join(' '), /Time of day dropped.*when \(2\)/);
+  assert.match(app.reportToText(app.state.lastRunReport), /time_of_day_dropped=2/);
+});

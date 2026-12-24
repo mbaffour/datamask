@@ -141,7 +141,7 @@ For each numeric cell:
 No key is ever stored, and the originals cannot be recovered from the output. But **this is synthetic noise, not de-identified data** — each column is generated independently, so correlations between columns and relationships within a row (e.g. "this subject's two measurements always move together") are not preserved. Don't run analyses that depend on those relationships surviving.
 
 ### Date
-Every date column in a row gets the same shift, so intervals within a row (diagnosis to follow-up) are preserved. Rows are independent by default: **if one subject has several rows, the time between those rows is lost** unless you choose the subject column under *Keep dates together by*. Output is an ISO date (`YYYY-MM-DD`).
+Every date column in a row gets the same shift, so intervals within a row (diagnosis to follow-up) are preserved. Rows are independent by default: **if one subject has several rows, the time between those rows is lost** unless you choose the subject column under *Keep dates together by*. Output is an ISO date (`YYYY-MM-DD`): a time of day is not kept, and the page says so when a column has one.
 
 ## Cells that do not fit their column
 
