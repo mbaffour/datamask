@@ -10,7 +10,7 @@
   including the Google Fonts <link> that used to be here, which contradicted the
   "100% LOCAL — NO DATA SENT" claim below (DM-8).
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none';"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none';"/>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 
@@ -567,6 +567,15 @@ td.is-mod-vault  { color: var(--purple); }
 .mapping-section .panel-sub   { margin-bottom: 0.9rem; }
 
 /* === RESPONSIVE ===================================================== */
+@media (max-width: 480px) {
+  .ctrl-row { flex-wrap: wrap; row-gap: 0.4rem; }
+  .ctrl-row input[type="text"], .ctrl-row select { min-width: 0; max-width: 100%; }
+  .ctrl-row .small-note { flex-basis: 100%; }
+  .steps .step { min-width: 0; flex: 0 0 auto; padding: 0.65rem 0.6rem; }
+  .steps .step.active { flex: 1 1 auto; }
+  .steps .step:not(.active) { font-size: 0; }
+  .steps .step:not(.active) .step-num { font-size: 10px; }
+}
 @media (max-width: 768px) {
   main   { padding: 1.25rem 1rem 3rem; }
   header { padding: 1rem 1.25rem; }
@@ -617,7 +626,7 @@ td.is-mod-vault  { color: var(--purple); }
     <div class="panel-title">Upload your dataset</div>
     <div class="panel-sub">Supports .xlsx, .xls, .csv, and .txt files.</div>
     <div class="upload-zone" id="uploadZone">
-      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.txt" aria-label="Choose a data file to anonymize"/>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" aria-label="Choose a data file to anonymize"/>
       <span class="upload-icon">📂</span>
       <p><strong>Click to browse</strong> or drag &amp; drop</p>
       <p style="margin-top:5px;font-size:12px">.xlsx · .xls · .csv · .txt</p>
@@ -634,6 +643,7 @@ td.is-mod-vault  { color: var(--purple); }
   <div class="panel" id="panel2">
     <div class="panel-title">Select columns to anonymize</div>
     <div class="panel-sub">Numeric columns get statistical masking. Text columns get consistent label substitution (SAMPLE_001, SAMPLE_002, …).</div>
+    <div id="dataNotes"></div>
     <div class="sheet-tabs" id="sheetTabs"></div>
     <div class="stats-bar hidden" id="statsBar">
       <div class="stat"><span class="stat-v" id="stRows">—</span><span class="stat-l">ROWS</span></div>
@@ -645,6 +655,7 @@ td.is-mod-vault  { color: var(--purple); }
       <table id="previewTable"><thead></thead><tbody></tbody></table>
     </div>
     <div class="btn-row">
+      <button class="btn btn-ghost"   id="toStep1" aria-label="Load a different file">← Different file</button>
       <button class="btn btn-outline" id="selAllNum" aria-label="Select all numeric columns">Select all numeric</button>
       <button class="btn btn-outline" id="selAll" aria-label="Select all columns">Select all</button>
       <button class="btn btn-ghost"   id="clearSel" aria-label="Clear column selection">Clear</button>
@@ -699,6 +710,12 @@ td.is-mod-vault  { color: var(--purple); }
     </div>
 
     <!-- LITE OPTIONS -->
+    <div class="ctrl-row hidden" id="dateGroupRow">
+      <span class="ctrl-label">Keep dates together by</span>
+      <select id="dateGroup" aria-label="Keep dates together by column"></select>
+      <span class="small-note">By default each row gets its own shift, so time between rows is not kept. Pick the subject column to keep it.</span>
+    </div>
+
     <div id="liteOpts">
       <div class="sub-grid">
         <div class="sub-card selected" data-lm="noise" role="button" tabindex="0" aria-pressed="true" aria-label="Random noise lite method"><h5>Random Noise</h5><p>Adds a ±% random delta to each value.</p></div>
@@ -713,8 +730,8 @@ td.is-mod-vault  { color: var(--purple); }
       </div>
       <div class="ctrl-row">
         <span class="ctrl-label">Decimal places</span>
-        <input type="range" id="liteDec" min="0" max="4" value="2" aria-label="Lite mode decimal places"/>
-        <span class="ctrl-val" id="liteDecVal">2</span>
+        <input type="range" id="liteDec" min="-1" max="4" value="-1" aria-label="Lite mode decimal places (Auto matches each column)"/>
+        <span class="ctrl-val" id="liteDecVal">Auto</span>
       </div>
       <div class="ctrl-row">
         <span class="ctrl-label">Preserve sign (+/−)</span>
@@ -754,7 +771,7 @@ td.is-mod-vault  { color: var(--purple); }
     <div id="vaultOpts" class="hidden">
       <div class="notice n-warn hidden" id="httpWarning">
         <span>⚠</span>
-        <span><b>HTTP detected.</b> Vault mode requires <code>crypto.subtle</code>, which is only available on HTTPS or localhost. Switch to HTTPS or choose Lite / Strong instead.</span>
+        <span><b>Not a secure context.</b> Vault mode needs <code>crypto.subtle</code>. Open this file directly or use HTTPS, or choose Lite / Strong.</span>
       </div>
       <div class="notice n-purple">
         <span>🔒</span>
@@ -771,8 +788,8 @@ td.is-mod-vault  { color: var(--purple); }
       </div>
       <div class="ctrl-row">
         <span class="ctrl-label">Decimal places</span>
-        <input type="range" id="vaultDec" min="0" max="4" value="2" aria-label="Vault mode decimal places"/>
-        <span class="ctrl-val" id="vaultDecVal">2</span>
+        <input type="range" id="vaultDec" min="-1" max="4" value="-1" aria-label="Vault mode decimal places (Auto matches each column)"/>
+        <span class="ctrl-val" id="vaultDecVal">Auto</span>
       </div>
       <div id="vaultProgress">
         <div class="progress-label"><span>PROCESSING</span><span id="vaultProgressPct">0%</span></div>
@@ -795,6 +812,7 @@ td.is-mod-vault  { color: var(--purple); }
       <span>✓</span><span id="doneMsg">Done.</span>
     </div>
     <div id="modeUsed" style="margin-bottom:1rem"></div>
+    <div id="runNotes" style="margin-bottom:1rem"></div>
 
     <div class="table-wrap" style="margin-bottom:1.25rem">
       <table id="resultTable"><thead></thead><tbody></tbody></table>
@@ -832,7 +850,7 @@ td.is-mod-vault  { color: var(--purple); }
     <div class="mapping-section" id="reportSection">
       <hr class="divider"/>
       <div class="panel-title" style="font-size:.875rem;margin-bottom:.35rem">Download run report</div>
-      <p class="panel-sub">A log of this run — which columns, which mode(s), row counts, and a timestamp — for reproducibility and audit trails. Contains no original values.</p>
+      <p class="panel-sub">An audit log of this run — columns, modes, settings, counts and a timestamp. It cannot reproduce a random run. Contains no original values.</p>
       <div class="btn-row" style="margin-top:0">
         <button class="btn btn-outline" id="dlReportJson" aria-label="Download run report as JSON">↓ Report as JSON</button>
         <button class="btn btn-outline" id="dlReportTxt" aria-label="Download run report as text">↓ Report as TXT</button>
@@ -848,7 +866,7 @@ td.is-mod-vault  { color: var(--purple); }
   </div>
 </main>
 
-<footer class="app-footer">DataMask v1.1.0 — runs entirely in your browser</footer>
+<footer class="app-footer">DataMask v1.2.0 — runs entirely in your browser</footer>
 
 <!-- ── TOAST CONTAINER ─────────────────────────────────────────────── -->
 <div id="toastContainer"></div>
@@ -889,13 +907,91 @@ const state = {
   lastRunReport:  null,     // details of the most recent anonymization run (for the downloadable report)
   lastObjectURLs: [],       // tracked object URLs for revocation on reset
   mappingExported: false,   // whether the current textLabelMap has been exported at least once
+  labelPhrase:    '',       // passphrase the current textLabelMap was built with (DAT-R1-08)
+  dateOrder:      {},       // { colIndex: 'DMY'|'MDY' } for slash-date text columns
+  dataNotes:      [],       // things noticed while loading, shown in step 2
+  encodingNote:   '',
+  lastRunStats:   null,
+  passes:         0,
 };
+
+const TOOL_VERSION = '1.2.0';
 
 const $     = id     => document.getElementById(id);
 // Date instances must never be treated as numeric — Number(date) is an epoch-ms
 // timestamp, which would otherwise get bucketed as a numeric column and masked
 // with numeric noise applied directly to the timestamp (see detectType/DM-4).
-const isNum = v      => v !== null && v !== undefined && v !== '' && !(v instanceof Date) && !isNaN(Number(v));
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+// Plain decimal notation only: whitespace-only, hex, 'Infinity' and 1e999 are not numbers.
+const isNum = v => typeof v === 'number' ? Number.isFinite(v)
+  : typeof v === 'string' && PLAIN_NUMBER.test(v.trim()) && Number.isFinite(Number(v));
+const isBlank = v => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+// Cells that mean "no value": kept as they are in numeric and date columns, and counted.
+const MISSING_TOKENS = new Set(['na', 'n/a', 'nan', 'null', 'nd', '.', '-']);
+const isMissing = v => typeof v === 'string' && MISSING_TOKENS.has(v.trim().toLowerCase());
+
+/** One date format everywhere, from UTC parts, so no output depends on the computer's time zone. */
+function formatDate(d) {
+  if (isNaN(d.getTime())) return '';
+  const iso = new Date(Math.round(d.getTime() / 1000) * 1000).toISOString();
+  return iso.slice(11, 19) === '00:00:00' ? iso.slice(0, 10) : iso.slice(0, 19);
+}
+/** The text a cell shows and exports as. */
+const cellText = v => v instanceof Date ? formatDate(v) : String(v ?? '');
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const SLASH_DATE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+
+function utcDate(y, m, d, h = 0, mi = 0, s = 0) {
+  const t = new Date(Date.UTC(y, m - 1, d, h, mi, s));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d && h < 24 && mi < 60 && s < 60 ? t : null;
+}
+/** A real Date, a valid ISO date string, or (when the column's order is known) a slash date; else null. */
+function asDate(v, order) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  let m = ISO_DATE.exec(s);
+  if (m) return utcDate(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  m = order && SLASH_DATE.exec(s);
+  if (!m) return null;
+  return order === 'DMY' ? utcDate(+m[3], +m[2], +m[1]) : utcDate(+m[3], +m[1], +m[2]);
+}
+/** 'DMY' / 'MDY' only when some value proves it (a part above 12); otherwise null. */
+function slashOrder(values) {
+  let first = 0, second = 0;
+  values.forEach(v => {
+    const m = typeof v === 'string' && SLASH_DATE.exec(v.trim());
+    if (!m) return;
+    if (+m[1] > 12) first++;
+    if (+m[2] > 12) second++;
+  });
+  return first && !second ? 'DMY' : second && !first ? 'MDY' : null;
+}
+
+/** The numbers in a column; blanks and text never count as zero (DAT-R1-04). */
+function numericValues(rows, ci) {
+  const out = [];
+  rows.forEach(r => { if (isNum(r[ci])) out.push(Number(r[ci])); });
+  return out;
+}
+function decimalsOf(v) {
+  const m = /^[+-]?\d*(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(v).trim());
+  return m ? Math.max(0, (m[1] || '').length - Number(m[2] || 0)) : 0;
+}
+/** Decimal places for a column: the slider value, or (Auto, -1) the column's own precision. */
+function decimalsFor(rows, ci, setting) {
+  if (setting >= 0) return setting;
+  let d = 0;
+  rows.forEach(r => { if (isNum(r[ci])) d = Math.max(d, decimalsOf(r[ci])); });
+  return Math.min(d, 15);
+}
+/** Round a masked value. In Auto, a small value in a non-integer column keeps 3 significant figures. */
+function roundTo(x, dec, auto) {
+  if (auto && dec > 0 && Math.abs(x) < 100 * 10 ** -dec) return Number(x.toPrecision(3));
+  return parseFloat(x.toFixed(dec));
+}
+const decSetting = id => { const n = parseInt($(id).value); return Number.isNaN(n) ? -1 : n; };
 const rnd   = (a, b) => Math.random() * (b - a) + a;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -952,29 +1048,55 @@ function parseDelimitedText(text) {
 }
 
 /**
- * Convert a SheetJS worksheet into an array-of-arrays, preferring each
- * cell's formatted display text (`.w`) over its coerced value (`.v`) so
- * leading zeros and other display formatting survive — except for date
- * cells, whose real `Date` object is kept as-is (never stringified to
- * formatted text, and never left as a raw epoch number) so detectType and
- * the date-masking engine can recognize and shift them (see DM-3 / DM-4).
+ * Convert a SheetJS worksheet into an array-of-arrays. Numeric cells keep their
+ * STORED value, not the rounded display text (DAT-R1-03); the exception is a
+ * zero-padded integer format such as 00000, whose text is the identifier (DM-3).
+ * Dates stay real Date objects. Text (including everything from CSV, read with
+ * raw:true) stays as written. Trailing blank rows are dropped.
  */
 function sheetToRows(sheet) {
   const ref = sheet['!ref'];
   if (!ref) return [];
   const range = XLSX.utils.decode_range(ref);
   const rows = [];
+  let used = 0;
   for (let r = range.s.r; r <= range.e.r; r++) {
     const row = [];
     for (let c = range.s.c; c <= range.e.c; c++) {
       const cell = sheet[XLSX.utils.encode_cell({ r, c })];
-      if (!cell || cell.t === 'z')      row.push('');
-      else if (cell.t === 'd')          row.push(cell.v); // real Date instance
-      else                              row.push(cell.w !== undefined ? cell.w : cell.v);
+      let v = '';
+      if (cell && cell.t !== 'z') {
+        if (cell.t === 'd') {
+          // A time of day without a date arrives as a date in 1899: keep the text shown.
+          v = cell.v.getUTCFullYear() < 1900 && cell.w !== undefined ? cell.w : cell.v;
+        } else if (cell.t === 'n') {
+          v = /^0{2,}$/.test(cell.z || '') && cell.w !== undefined ? cell.w : cell.v;
+        } else {
+          v = cell.w !== undefined ? cell.w : cell.v;
+        }
+      }
+      if (v !== '') used = rows.length + 1;
+      row.push(v);
     }
     rows.push(row);
   }
+  rows.length = used;
   return rows;
+}
+
+/** UTF-8 (or UTF-16 with a BOM); a file that is not valid UTF-8 is read as Windows-1252 (DAT-R1-21). */
+function decodeText(buffer) {
+  const b = new Uint8Array(buffer);
+  if (b[0] === 0xFF && b[1] === 0xFE) return { text: new TextDecoder('utf-16le').decode(b), note: '' };
+  if (b[0] === 0xFE && b[1] === 0xFF) return { text: new TextDecoder('utf-16be').decode(b), note: '' };
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(b), note: '' };
+  } catch {
+    return {
+      text: new TextDecoder('windows-1252').decode(b),
+      note: 'This file is not UTF-8, so it was read as Windows-1252 (Western European). Check accented letters and symbols in the preview.',
+    };
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1036,6 +1158,8 @@ function goStep(n) {
 // FILE HANDLING
 // ══════════════════════════════════════════════════════════════════════
 
+if (!hasCrypto()) { $('labelPassphrase').disabled = true; }
+
 const uploadZone = $('uploadZone');
 const fileInput  = $('fileInput');
 
@@ -1051,68 +1175,74 @@ fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(
 function handleFile(file) {
   state.fileName = file.name.replace(/\.[^.]+$/, '');
   const ext = file.name.split('.').pop().toLowerCase();
+  const isText = ext === 'txt' || ext === 'tsv' || ext === 'csv';
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      state.encodingNote = '';
+      if (ext === 'txt' || ext === 'tsv') {
+        const { text, note } = decodeText(e.target.result);
+        const parsed = parseDelimitedText(text);
+        if (parsed.length < 2) { notify('File appears empty or has only one row.', 'warn'); return; }
+        state.encodingNote = note;
+        injectParsedData(parsed, state.fileName);
+        return;
+      }
+      if (ext === 'csv') {
+        const { text, note } = decodeText(e.target.result);
+        state.encodingNote = note;
+        // raw:true reads every cell as literal text (DM-3).
+        state.workbook = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+      } else {
+        // cellNF keeps number formats, needed to spot zero-padded identifiers.
+        state.workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true, cellNF: true });
+      }
+      openWorkbook();
+    } catch (err) {
+      console.error(err);
+      notify(isText ? 'Could not parse the file.' : 'Could not parse the file. Make sure it is a valid .xlsx or .xls file.', 'error');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
 
-  if (ext === 'txt') {
-    // Plain text (likely TSV) — read as text, parse manually
-    const reader = new FileReader();
-    reader.onload = e => {
-      const parsed = parseDelimitedText(e.target.result);
-      if (parsed.length < 2) { notify('File appears empty or has only one row.', 'warn'); return; }
-      injectParsedData(parsed, state.fileName);
-    };
-    reader.readAsText(file);
-  } else if (ext === 'csv') {
-    // CSV — route through SheetJS for proper quote/comma handling
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        // Strip BOM if present
-        const text = e.target.result.replace(/^﻿/, '');
-        // raw:true reads every cell as literal text, so leading zeros and
-        // formula-looking text ("=...") survive unmodified (see DM-3).
-        state.workbook = XLSX.read(text, { type: 'string', raw: true });
-        buildTabs();
-        loadSheet(state.workbook.SheetNames[0]);
-        goStep(2);
-      } catch (err) {
-        console.error(err);
-        notify('Could not parse the CSV file.', 'error');
-      }
-    };
-    reader.readAsText(file);
-  } else {
-    // XLSX / XLS — SheetJS with ArrayBuffer
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        state.workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
-        buildTabs();
-        loadSheet(state.workbook.SheetNames[0]);
-        goStep(2);
-      } catch (err) {
-        console.error(err);
-        notify('Could not parse the file. Make sure it is a valid .xlsx or .xls file.', 'error');
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  }
+/** Open the first sheet that has a header and at least one data row. */
+function openWorkbook() {
+  const name = state.workbook.SheetNames.find(n => sheetToRows(state.workbook.Sheets[n]).length >= 2);
+  if (!name) { state.workbook = null; notify('File appears empty or has only one row.', 'warn'); return; }
+  buildTabs();
+  loadSheet(name);
+  goStep(2);
+}
+
+/** Make `rows` (header first) the current dataset. Nothing carries over from the previous one. */
+function setData(rows) {
+  state.rawData  = rows;
+  state.headers  = (rows[0] || []).map(cellText);
+  const body     = rows.slice(1);
+  state.dateOrder = {};
+  state.colTypes = state.headers.map((_, ci) => detectType(ci, body));
+  state.dataNotes = findDataNotes(body);
+  state.selectedCols.clear();
+  state.colModeOverrides = {};
+  state.textLabelMap = {};
+  state.labelPhrase = '';
+  state.mappingExported = false;
+  state.lastRunReport = null;
+  state.maskedData = [];
+  renderPreview(body);
+  renderDataNotes();
+  updateStats(body);
+  refreshHL(); // selection just got cleared — disable the advance button (DM-13)
 }
 
 /**
  * Inject a parsed array-of-arrays as a single-sheet dataset (no workbook needed).
- * Used by .txt upload and clipboard paste.
+ * Used by .txt/.tsv upload and clipboard paste.
  */
 function injectParsedData(parsed, sheetName) {
   state.workbook    = null;
   state.activeSheet = sheetName || 'Data';
-  state.rawData     = parsed;
-  state.headers     = parsed[0];
-  const rows        = parsed.slice(1);
-  state.colTypes    = state.headers.map((_, ci) => detectType(ci, rows));
-  state.selectedCols.clear();
-  // Fresh dataset — any previous file's text-label mapping no longer applies.
-  state.textLabelMap = {};
-  state.mappingExported = false;
 
   const tabsEl = $('sheetTabs');
   tabsEl.innerHTML = '';
@@ -1121,9 +1251,7 @@ function injectParsedData(parsed, sheetName) {
   btn.textContent = state.activeSheet;
   tabsEl.appendChild(btn);
 
-  renderPreview(rows);
-  updateStats(rows);
-  refreshHL(); // selection just got cleared — disable the advance button (DM-13)
+  setData(parsed);
   goStep(2);
 }
 
@@ -1142,34 +1270,57 @@ function buildTabs() {
 function loadSheet(name) {
   state.activeSheet = name;
   document.querySelectorAll('.stab').forEach(t => t.classList.toggle('active', t.textContent === name));
-  // sheetToRows (not sheet_to_json) so leading zeros / formula-like text
-  // survive as literal text and date cells stay real Date instances (DM-3/DM-4).
-  state.rawData  = sheetToRows(state.workbook.Sheets[name]);
-  if (!state.rawData.length) return;
-  state.headers  = state.rawData[0];
-  const rows     = state.rawData.slice(1);
-  state.colTypes = state.headers.map((_, ci) => detectType(ci, rows));
-  state.selectedCols.clear();
-  // Fresh sheet — any previous sheet's text-label mapping no longer applies.
-  state.textLabelMap = {};
-  state.mappingExported = false;
-  renderPreview(rows);
-  updateStats(rows);
-  refreshHL(); // selection just got cleared — disable the advance button (DM-13)
+  // sheetToRows (not sheet_to_json) so stored values, leading zeros and dates survive (DM-3/DM-4).
+  let rows = sheetToRows(state.workbook.Sheets[name]);
+  if (rows.length < 2) {
+    notify(`Sheet "${name}" is empty or has only one row.`, 'warn');
+    rows = [];
+  }
+  setData(rows);
 }
 
+/** Judge the type from every row (DAT-R1-01), ignoring blanks and missing-value words. */
 function detectType(ci, rows) {
-  let num = 0, dat = 0, tot = 0;
-  for (let r = 0; r < Math.min(rows.length, 200); r++) {
+  const values = [];
+  for (let r = 0; r < rows.length; r++) {
     const v = rows[r][ci];
-    if (v === null || v === undefined || v === '') continue;
-    tot++;
-    if (v instanceof Date) dat++;
-    else if (isNum(v)) num++;
+    if (!isBlank(v) && !isMissing(v)) values.push(v);
   }
-  if (!tot) return 'mixed';
-  if (dat / tot > 0.85) return 'date';
-  return num / tot > 0.85 ? 'numeric' : num / tot > 0.3 ? 'mixed' : 'text';
+  if (!values.length) return 'mixed';
+  const order = slashOrder(values);
+  let num = 0, dat = 0;
+  values.forEach(v => {
+    if (asDate(v, order)) dat++;
+    else if (isNum(v)) num++;
+  });
+  if (dat / values.length > 0.85) {
+    if (order) state.dateOrder[ci] = order;
+    return 'date';
+  }
+  const share = num / values.length;
+  return share > 0.85 ? 'numeric' : share > 0.3 ? 'mixed' : 'text';
+}
+
+/** Things the user should know before choosing columns. */
+function findDataNotes(rows) {
+  const notes = state.encodingNote ? [state.encodingNote] : [];
+  state.headers.forEach((h, ci) => {
+    const name = h || 'col_' + (ci + 1);
+    const values = rows.map(r => r[ci]).filter(v => !isBlank(v) && !isMissing(v));
+    if (!values.length) return;
+    const share = re => values.filter(v => typeof v === 'string' && re.test(v.trim())).length / values.length;
+    const type = state.colTypes[ci];
+    if (state.dateOrder[ci]) notes.push(`${name}: read as ${state.dateOrder[ci] === 'DMY' ? 'day/month/year' : 'month/day/year'} dates; shifted dates are written as YYYY-MM-DD.`);
+    else if (type !== 'date' && share(SLASH_DATE) > 0.85) notes.push(`${name}: looks like slash dates, but no value shows whether the day or the month comes first. They are treated as text (labels). Use YYYY-MM-DD to have them date-shifted.`);
+    if (type === 'numeric' && values.every(v => /^(19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(String(v).trim()))) notes.push(`${name}: looks like dates written as YYYYMMDD. They are treated as plain numbers, so noise would turn them into non-dates. Use YYYY-MM-DD to have them date-shifted.`);
+    if (share(/^[+-]?\d+,\d+$/) > 0.85) notes.push(`${name}: looks like decimal-comma numbers (such as 0,512). They are treated as text (labels). Change the decimal separator to a dot before loading to mask them as numbers.`);
+  });
+  return notes;
+}
+
+function renderDataNotes() {
+  const box = $('dataNotes');
+  box.innerHTML = state.dataNotes.map(n => `<div class="notice n-warn" style="margin-bottom:.4rem"><span>⚠</span><span>${escapeHtml(n)}</span></div>`).join('');
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1221,8 +1372,8 @@ function renderTable(rows, tableId, opts = {}) {
     } else {
       th.textContent = h || 'col_' + (ci + 1);
       if (highlightMode && state.selectedCols.has(ci)) {
-        const colors = { lite: 'var(--blue)', strong: 'var(--amber)', vault: 'var(--purple)' };
-        th.style.color = colors[highlightMode] ?? '';
+        const colors = { lite: 'var(--blue)', strong: 'var(--amber)', vault: 'var(--purple)', date: 'var(--purple)', labels: 'var(--green)' };
+        th.style.color = colors[columnMode(ci)] ?? '';
       }
     }
     hr.appendChild(th);
@@ -1246,13 +1397,14 @@ function renderTable(rows, tableId, opts = {}) {
     const tr = document.createElement('tr');
     state.headers.forEach((_, ci) => {
       const td = document.createElement('td');
-      td.textContent = row[ci] ?? '';
+      td.textContent = cellText(row[ci]);
       if (selectable) {
         if (state.colTypes[ci] === 'numeric') td.classList.add('is-num');
         if (state.selectedCols.has(ci))       td.classList.add('is-sel');
       } else if (highlightMode && state.selectedCols.has(ci)) {
         const cls = { lite: 'is-mod-lite', strong: 'is-mod-strong', vault: 'is-mod-vault' };
-        if (cls[highlightMode]) td.classList.add(cls[highlightMode]);
+        const mode = columnMode(ci);
+        td.classList.add(cls[mode] || (mode === 'date' ? 'is-mod-vault' : cls.lite));
       }
       tr.appendChild(td);
     });
@@ -1307,7 +1459,7 @@ $('selAll').addEventListener('click', () => {
 $('clearSel').addEventListener('click', () => { state.selectedCols.clear(); refreshHL(); });
 
 $('toStep3').addEventListener('click', () => {
-  const hasNumeric = [...state.selectedCols].some(ci => state.colTypes[ci] === 'numeric');
+  const hasNumeric = [...state.selectedCols].some(ci => state.colTypes[ci] === 'numeric' || state.colTypes[ci] === 'date');
   if (!hasNumeric && state.selectedCols.size > 0) {
     notify('No numeric columns selected — only text label substitution will be applied.', 'warn', 5000);
   }
@@ -1348,11 +1500,9 @@ document.querySelectorAll('.mode-card').forEach(card => {
     $('strongOpts').classList.toggle('hidden', state.selMode !== 'strong');
     $('vaultOpts').classList.toggle('hidden',  state.selMode !== 'vault');
 
-    const insecure = state.selMode === 'vault' &&
-                     location.protocol !== 'https:' &&
-                     location.hostname  !== 'localhost';
+    const insecure = state.selMode === 'vault' && !hasCrypto();
     $('httpWarning').classList.toggle('hidden', !insecure);
-    if (insecure) notify('Vault mode requires HTTPS. This page is on HTTP — Vault mode may fail.', 'warn', 7000);
+    if (insecure) notify('This page is not a secure context, so Vault mode cannot run. Open the file directly or use HTTPS.', 'warn', 7000);
 
     // Columns left on "Global" now resolve to the newly-selected mode — refresh the label.
     updateOverrideSummary();
@@ -1369,6 +1519,7 @@ document.querySelectorAll('[data-lm]').forEach(card => {
     card.classList.add('selected');
     card.setAttribute('aria-pressed', 'true');
     state.liteMethod = card.dataset.lm;
+    syncLiteControls();
   });
 });
 
@@ -1376,16 +1527,39 @@ document.querySelectorAll('[data-lm]').forEach(card => {
 // PER-COLUMN MODE OVERRIDES
 // ══════════════════════════════════════════════════════════════════════
 
-const OVERRIDE_MODES = ['lite', 'strong', 'vault'];
+/** file:// and https are secure contexts; plain http to another host is not (DAT-R1-17). */
+function hasCrypto() {
+  return !(typeof window !== 'undefined' && window.isSecureContext === false) &&
+         typeof crypto !== 'undefined' && Boolean(crypto.subtle);
+}
+
+/** Shuffle moves the original values, so noise, decimals and sign do not apply to it. */
+function syncLiteControls() {
+  const off = state.liteMethod === 'shuffle';
+  ['liteNoise', 'liteDec', 'liteSign'].forEach(id => { $(id).disabled = off; });
+}
+
+const OVERRIDE_MODES = ['lite', 'strong', 'vault', 'labels'];
+
+/** An integer column whose header says it identifies someone (DAT-R1-15). */
+function looksLikeId(ci) {
+  if (state.colTypes[ci] !== 'numeric') return false;
+  const h = String(state.headers[ci] || '').replace(/([a-z])(ID|Id)\b/g, '$1 id');
+  if (!/(^|[^a-z])(id|mrn|subject|patient|participant)([^a-z]|$)/i.test(h)) return false;
+  return state.rawData.slice(1).every(r => !isNum(r[ci]) || Number.isInteger(Number(r[ci])));
+}
 
 /** Update the summary note showing how many columns have an explicit override. */
 function updateOverrideSummary() {
   const n = Object.keys(state.colModeOverrides).length;
   const note = $('overrideCount');
   if (!note) return;
-  note.textContent = n === 0
+  let text = n === 0
     ? `optional — all columns use the global mode (${MODE_LABELS[state.selMode]})`
     : `${n} column${n === 1 ? '' : 's'} overridden`;
+  const ids = [...state.selectedCols].filter(ci => looksLikeId(ci) && state.colModeOverrides[ci] !== 'labels');
+  if (ids.length) text += ` — ${ids.map(ci => state.headers[ci]).join(', ')} looks like an ID: choose Labels here to keep repeated subjects linked`;
+  note.textContent = text;
 }
 
 /** Render one selectable row per currently-selected column. */
@@ -1446,6 +1620,18 @@ function renderOverrideList() {
   });
 
   updateOverrideSummary();
+  renderDateGroup();
+}
+
+/** "Keep dates together by" — one shift per subject instead of per row (DAT-R1-13). */
+function renderDateGroup() {
+  const hasDate = [...state.selectedCols].some(ci => state.colTypes[ci] === 'date');
+  $('dateGroupRow').classList.toggle('hidden', !hasDate);
+  const sel = $('dateGroup');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">each row on its own</option>' + state.headers
+    .map((h, i) => state.colTypes[i] === 'date' ? '' : `<option value="${i}">${escapeHtml(h || 'col_' + (i + 1))}</option>`).join('');
+  sel.value = keep !== '' && state.colTypes[Number(keep)] && state.colTypes[Number(keep)] !== 'date' ? keep : '';
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1453,12 +1639,13 @@ function renderOverrideList() {
 // ══════════════════════════════════════════════════════════════════════
 
 $('liteNoise').addEventListener('input',   () => $('liteNoiseVal').textContent   = `±${$('liteNoise').value}%`);
-$('liteDec').addEventListener('input',     () => $('liteDecVal').textContent     = $('liteDec').value);
+const decLabel = id => $(id).value < 0 ? 'Auto' : $(id).value;
+$('liteDec').addEventListener('input',     () => $('liteDecVal').textContent     = decLabel('liteDec'));
 $('strongDist').addEventListener('input',  () => $('strongDistVal').textContent  = $('strongDist').value);
 $('strongMix').addEventListener('input',   () => $('strongMixVal').textContent   = `${$('strongMix').value}%`);
 $('strongScale').addEventListener('input', () => $('strongScaleVal').textContent = parseInt($('strongScale').value).toLocaleString());
 $('strongDec').addEventListener('input',   () => $('strongDecVal').textContent   = $('strongDec').value);
-$('vaultDec').addEventListener('input',    () => $('vaultDecVal').textContent    = $('vaultDec').value);
+$('vaultDec').addEventListener('input',    () => $('vaultDecVal').textContent    = decLabel('vaultDec'));
 
 // ══════════════════════════════════════════════════════════════════════
 // TEXT LABEL MAPPING
@@ -1479,21 +1666,35 @@ function isLabelType(t) { return t === 'text' || t === 'mixed'; }
  */
 async function stableLabelSeed(passphrase, value) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${passphrase}::${value}`));
-  return new Uint32Array(buf)[0];
+  // 16 base-36 characters (about 82 bits), so two subjects cannot plausibly share a label (DAT-R1-07).
+  let n = 0n;
+  new Uint8Array(buf, 0, 16).forEach(b => { n = (n << 8n) | BigInt(b); });
+  return (n % (36n ** 16n)).toString(36).toUpperCase().padStart(16, '0');
+}
+
+/** A column masked entirely by labels: text/mixed, or set to Labels by the user. */
+function isLabelColumn(ci) { return isLabelType(state.colTypes[ci]) || state.colModeOverrides[ci] === 'labels'; }
+
+/**
+ * Whether a selected cell is replaced by a label. In numeric and date columns that
+ * means every non-blank cell the engine cannot mask, except missing-value words
+ * (DAT-R1-01): nothing selected leaves unchanged without being counted.
+ */
+function needsLabel(ci, v) {
+  if (isBlank(v)) return false;
+  if (isLabelColumn(ci)) return true;
+  if (isMissing(v)) return false;
+  return state.colTypes[ci] === 'date' ? !asDate(v, state.dateOrder[ci]) : !isNum(v);
 }
 
 /**
- * Build (or extend) an original-value → SAMPLE_xxx label map for every selected text/mixed
- * column. Existing entries are never discarded or renumbered — only genuinely new values
- * get new labels added — so calling this again after columns were already mapped (e.g. a
- * second run with a different column selection) can't silently destroy the traceability
- * mapping (DM-6). Callers that must NOT touch the map at all (e.g. re-anonymize, which
- * feeds already-masked placeholder values back in) should simply not call this function.
+ * Build (or extend) an original-value → SAMPLE_xxx label map for the selected columns.
+ * Existing entries are never renumbered (DM-6) unless the passphrase changed, in which
+ * case the map is rebuilt from these raw rows (DAT-R1-08). Callers that must not touch
+ * the map (re-anonymize feeds masked values back) simply do not call this.
  *
- * Label assignment order is randomised (Fisher-Yates) rather than first-appearance order,
- * so labels don't leak the original row ordering of the source file (DM-10a). If a
- * passphrase is set, labels are instead derived deterministically from value + passphrase
- * so the same value gets the same label across separate files/runs (DM-10b).
+ * Without a passphrase, order is randomised so labels do not leak row order (DM-10a);
+ * with one, labels are derived from value + passphrase (DM-10b).
  *
  * @param {Array<Array>} rows
  * @param {Iterable<number>} [cols=state.selectedCols]  columns to consider
@@ -1501,51 +1702,45 @@ async function stableLabelSeed(passphrase, value) {
 async function buildTextLabelMap(rows, cols = state.selectedCols) {
   state.mappingExported = false; // a fresh/extended map invalidates any prior export
   const passphrase = ($('labelPassphrase') && $('labelPassphrase').value.trim()) || '';
+  if (passphrase !== state.labelPhrase) { state.textLabelMap = {}; state.labelPhrase = passphrase; }
 
   for (const ci of cols) {
-    if (!isLabelType(state.colTypes[ci])) continue;
-
-    const map = { ...(state.textLabelMap[ci] || {}) };
-    const seen = new Set(Object.keys(map));
-    const newValues = [];
+    const map = Object.assign(Object.create(null), state.textLabelMap[ci]);
+    const newValues = new Set();
     rows.forEach(row => {
-      const v = row[ci];
-      if (v === null || v === undefined || v === '') return;
-      const key = String(v);
-      if (!seen.has(key)) { seen.add(key); newValues.push(key); }
+      if (!needsLabel(ci, row[ci])) return;
+      const key = cellText(row[ci]);
+      if (!(key in map)) newValues.add(key);
     });
+    if (!newValues.size) continue;
 
-    if (passphrase) {
-      for (const key of newValues) {
-        const seed = await stableLabelSeed(passphrase, key);
-        map[key] = 'SAMPLE_' + seed.toString(36).toUpperCase();
+    const used = new Set(Object.values(map));
+    let n = used.size;
+    const keys = passphrase ? [...newValues] : shuffle([...newValues]);
+    for (const key of keys) {
+      const label = 'SAMPLE_' + (passphrase ? await stableLabelSeed(passphrase, key) : String(++n).padStart(3, '0'));
+      if (used.has(label)) {
+        const err = new Error(`Two different values in "${state.headers[ci]}" received the same label. Change the passphrase and run again.`);
+        err.userMessage = err.message;
+        throw err;
       }
-    } else {
-      let n = Object.keys(state.textLabelMap[ci] || {}).length;
-      shuffle(newValues).forEach(key => {
-        n++;
-        map[key] = 'SAMPLE_' + String(n).padStart(3, '0');
-      });
+      used.add(label);
+      map[key] = label;
     }
     state.textLabelMap[ci] = map;
   }
 }
 
 /**
- * Apply text label substitution to a copied row array.
+ * Apply label substitution to a copied row array.
  * @param {Array} nr   - new (output) row to modify in-place
  * @param {Array} row  - original row (used for key lookup)
  * @param {Iterable<number>} [cols=state.selectedCols]  columns to consider
  */
 function applyTextLabels(nr, row, cols = state.selectedCols) {
   cols.forEach(ci => {
-    if (!isLabelType(state.colTypes[ci])) return;
     const map = state.textLabelMap[ci];
-    if (!map) return;
-    const v = row[ci];
-    if (v !== null && v !== undefined && v !== '') {
-      nr[ci] = map[String(v)] ?? v;
-    }
+    if (map && needsLabel(ci, row[ci])) nr[ci] = map[cellText(row[ci])] ?? row[ci];
   });
 }
 
@@ -1557,19 +1752,22 @@ function applyTextLabels(nr, row, cols = state.selectedCols) {
 // @param {Iterable<number>} [cols=state.selectedCols]  columns this engine owns
 function applyLite(rows, cols = state.selectedCols) {
   const pct      = parseInt($('liteNoise').value) / 100;
-  const dec      = parseInt($('liteDec').value);
+  const decSet   = decSetting('liteDec');
   const keepSign = $('liteSign').checked;
+  const shuffling = state.liteMethod === 'shuffle';
 
   const cs = {};
   cols.forEach(ci => {
     if (state.colTypes[ci] !== 'numeric') return;
-    const vals = rows.map(r => Number(r[ci])).filter(n => !isNaN(n));
+    const vals = numericValues(rows, ci);
     const [mn, mx] = minMax(vals);
     cs[ci] = {
       min:  mn,
       max:  mx,
       range: mx - mn,
-      shuf: state.liteMethod === 'shuffle' ? shuffle(vals) : null,
+      dec:  decimalsFor(rows, ci, decSet),
+      // Shuffle moves the original cells themselves: an exact permutation (DAT-R1-11).
+      shuf: shuffling ? shuffle(rows.map(r => r[ci]).filter(isNum)) : null,
       idx:  0,
     };
   });
@@ -1581,14 +1779,14 @@ function applyLite(rows, cols = state.selectedCols) {
       const v = row[ci];
       if (!isNum(v)) return;
       const n  = Number(v);
-      const st = cs[ci] ?? { min: 0, max: 100, range: 100 };
+      const st = cs[ci];
+      if (shuffling) { nr[ci] = st.shuf[st.idx++]; return; }
       let res;
       if      (state.liteMethod === 'noise')   res = n + n * pct * (Math.random() * 2 - 1);
-      else if (state.liteMethod === 'shuffle') res = st.shuf[st.idx++ % st.shuf.length];
       else if (state.liteMethod === 'replace') res = rnd(st.min, st.max);
       else { const f = 1 + (Math.random() * 2 - 1) * pct; res = n * f + st.range * (Math.random() * 0.06 - 0.03); }
       if (keepSign && n !== 0) res = Math.abs(res) * Math.sign(n);
-      nr[ci] = parseFloat(res.toFixed(dec));
+      nr[ci] = roundTo(res, st.dec, decSet < 0);
     });
     applyTextLabels(nr, row, cols);
     return nr;
@@ -1608,7 +1806,7 @@ function applyStrong(rows, cols = state.selectedCols) {
   const cs = {};
   cols.forEach(ci => {
     if (state.colTypes[ci] !== 'numeric') return;
-    const vals = rows.map(r => Number(r[ci])).filter(n => !isNaN(n));
+    const vals = numericValues(rows, ci);
     const [mn, mx] = minMax(vals);
     const rng  = (mx - mn) || 1;
     cs[ci] = {
@@ -1691,43 +1889,55 @@ function normalSample(rng, mean, std) {
 
 // @param {Iterable<number>} [cols=state.selectedCols]  columns this engine owns
 async function applyVault(rows, onProgress = null, cols = state.selectedCols) {
-  const dec       = parseInt($('vaultDec').value);
+  const decSet    = decSetting('vaultDec');
   const keepShape = $('vaultShape').checked;
   const userSeed  = $('vaultSeed').value.trim() || 'rnd_' + Math.random().toString(36).slice(2);
 
   const cs = {};
   cols.forEach(ci => {
     if (state.colTypes[ci] !== 'numeric') return;
-    const vals = rows.map(r => Number(r[ci])).filter(n => !isNaN(n));
+    const vals = numericValues(rows, ci);
     const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
     const std  = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length) || 1;
     const [mn, mx] = minMax(vals);
-    cs[ci] = { mean, std, min: mn, max: mx };
+    cs[ci] = { mean, std, min: mn, max: mx, dec: decimalsFor(rows, ci, decSet) };
   });
 
-  const result = [];
-  for (let ri = 0; ri < rows.length; ri++) {
-    const nr = [...rows[ri]];
-    for (const ci of cols) {
-      if (state.colTypes[ci] !== 'numeric') continue;
-      const st = cs[ci];
-      if (!st || !isNum(rows[ri][ci])) continue;
-      const seed = await sha256seed(`${userSeed}:${ci}:${ri}`);
-      const rng  = mulberry32(seed);
-      let syn;
-      if (keepShape) {
-        syn = normalSample(rng, st.mean, st.std);
-        syn = clamp(syn, st.min - st.std * 0.5, st.max + st.std * 0.5);
-      } else {
-        syn = st.min + rng() * (st.max - st.min);
-      }
-      nr[ci] = parseFloat(syn.toFixed(dec));
+  const synth = async (ri, ci) => {
+    const st = cs[ci];
+    const rng = mulberry32(await sha256seed(`${userSeed}:${ci}:${ri}`));
+    let syn;
+    if (keepShape) {
+      syn = normalSample(rng, st.mean, st.std);
+      syn = clamp(syn, st.min - st.std * 0.5, st.max + st.std * 0.5);
+    } else {
+      syn = st.min + rng() * (st.max - st.min);
     }
-    applyTextLabels(nr, rows[ri], cols);
-    result.push(nr);
-    if (onProgress) onProgress(ri + 1, rows.length);
-    // Yield to browser event loop every 50 rows to keep UI responsive
-    if (ri % 50 === 49) await new Promise(r => setTimeout(r, 0));
+    return roundTo(syn, st.dec, decSet < 0);
+  };
+
+  // Hash a block of rows at once (same seed per cell, so same values) and yield to the
+  // browser about every 50 ms rather than on a row count (DAT-R1-27).
+  const BLOCK = 500;
+  const result = [];
+  let lastYield = Date.now();
+  for (let start = 0; start < rows.length; start += BLOCK) {
+    const block = rows.slice(start, start + BLOCK);
+    const out = block.map(row => [...row]);
+    const jobs = [];
+    block.forEach((row, i) => {
+      cols.forEach(ci => {
+        if (!cs[ci] || !isNum(row[ci])) return;
+        jobs.push(synth(start + i, ci).then(v => { out[i][ci] = v; }));
+      });
+    });
+    await Promise.all(jobs);
+    out.forEach((nr, i) => { applyTextLabels(nr, block[i], cols); result.push(nr); });
+    if (onProgress) onProgress(result.length, rows.length);
+    if (Date.now() - lastYield >= 50) {
+      await new Promise(r => setTimeout(r, 0));
+      lastYield = Date.now();
+    }
   }
   return result;
 }
@@ -1744,16 +1954,24 @@ async function applyVault(rows, onProgress = null, cols = state.selectedCols) {
 // (DM-4) and this dedicated engine both exist to prevent. Output is always
 // an ISO date string (YYYY-MM-DD) — never a raw epoch number.
 // @param {Iterable<number>} cols  columns this engine owns (already filtered to type 'date')
-function applyDateShift(rows, cols) {
+function applyDateShift(rows, cols, groupCol = null) {
   const DAY_MS = 86400000;
-  // ±365 days, one offset per row, reused across every date column in that row.
-  const rowOffsetDays = rows.map(() => Math.floor(rnd(-365, 366)));
+  // 1 to 365 days either way, never 0, so no shifted date equals the original (DAT-R1-28).
+  const draw = () => (1 + Math.floor(Math.random() * 365)) * (Math.random() < 0.5 ? -1 : 1);
+  // One offset per row, or per distinct value of groupCol (DAT-R1-13); blank values stay per row.
+  const groups = new Map();
+  const rowOffsetDays = rows.map(row => {
+    if (groupCol === null || isBlank(row[groupCol])) return draw();
+    const key = cellText(row[groupCol]);
+    if (!groups.has(key)) groups.set(key, draw());
+    return groups.get(key);
+  });
 
   return rows.map((row, ri) => {
     const nr = [...row];
     cols.forEach(ci => {
-      const v = row[ci];
-      if (!(v instanceof Date) || isNaN(v.getTime())) return;
+      const v = asDate(row[ci], state.dateOrder[ci]);
+      if (!v) return;
       const shifted = new Date(v.getTime() + rowOffsetDays[ri] * DAY_MS);
       nr[ci] = shifted.toISOString().slice(0, 10);
     });
@@ -1765,12 +1983,18 @@ function applyDateShift(rows, cols) {
 // MODE DISPATCH  (global mode + optional per-column overrides)
 // ══════════════════════════════════════════════════════════════════════
 
-const MODE_LABELS = { lite: '🔵 Lite', strong: '🟡 Strong', vault: '🟣 Vault', date: '🟣 Date shift' };
-const MODE_CLS    = { lite: 'n-info',   strong: 'n-warn',    vault: 'n-purple', date: 'n-purple' };
+const MODE_LABELS = { lite: '🔵 Lite', strong: '🟡 Strong', vault: '🟣 Vault', date: '🟣 Date shift', labels: '🟢 Labels' };
+const MODE_CLS    = { lite: 'n-info',   strong: 'n-warn',    vault: 'n-purple', date: 'n-purple',     labels: 'n-info' };
 
 /** Effective mode for a column: its override if set, else the global mode. */
 function effectiveMode(ci) {
   return state.colModeOverrides[ci] || state.selMode;
+}
+
+/** What actually happens to a selected column: date shift, labels, or a numeric mode. */
+function columnMode(ci) {
+  if (isLabelColumn(ci)) return 'labels';
+  return state.colTypes[ci] === 'date' ? 'date' : effectiveMode(ci);
 }
 
 /**
@@ -1783,7 +2007,7 @@ function effectiveMode(ci) {
 function groupColsByMode() {
   const groups = { lite: new Set(), strong: new Set(), vault: new Set() };
   state.selectedCols.forEach(ci => {
-    if (state.colTypes[ci] === 'date') return;
+    if (state.colTypes[ci] === 'date' || state.colModeOverrides[ci] === 'labels') return;
     groups[effectiveMode(ci)].add(ci);
   });
   return groups;
@@ -1802,14 +2026,25 @@ function groupColsByMode() {
  * @returns {Promise<{masked:Array<Array>, modesUsed:string[]}>}
  */
 async function runAnonymization(rows, onVaultProgress = null, opts = {}) {
-  const { rebuildTextMap = true } = opts;
+  const { rebuildTextMap = true, shiftDates = true } = opts;
   if (rebuildTextMap) await buildTextLabelMap(rows);
   const groups = groupColsByMode();
   let data = rows;
   const modesUsed = [];
 
-  const dateCols = new Set([...state.selectedCols].filter(ci => state.colTypes[ci] === 'date'));
-  if (dateCols.size)      { data = applyDateShift(data, dateCols);    modesUsed.push('date'); }
+  const dateCols = new Set([...state.selectedCols].filter(ci => state.colTypes[ci] === 'date' && !isLabelColumn(ci)));
+  if (dateCols.size && shiftDates) {
+    const group = $('dateGroup').value;
+    data = applyDateShift(data, dateCols, group === '' ? null : Number(group));
+    data.forEach((nr, i) => applyTextLabels(nr, rows[i], dateCols));
+    modesUsed.push('date');
+  }
+  // Columns the user set to Labels (any type).
+  const labelCols = [...state.selectedCols].filter(ci => state.colModeOverrides[ci] === 'labels');
+  if (labelCols.length) {
+    data = data.map((row, i) => { const nr = [...row]; applyTextLabels(nr, rows[i], labelCols); return nr; });
+    modesUsed.push('labels');
+  }
 
   if (groups.lite.size)   { data = applyLite(data, groups.lite);     modesUsed.push('lite'); }
   if (groups.strong.size) { data = applyStrong(data, groups.strong); modesUsed.push('strong'); }
@@ -1820,58 +2055,137 @@ async function runAnonymization(rows, onVaultProgress = null, opts = {}) {
 
 /** Does any selected column resolve to Vault mode (so the progress bar + crypto apply)? */
 function runUsesVault() {
-  return [...state.selectedCols].some(ci => effectiveMode(ci) === 'vault');
+  return [...state.selectedCols].some(ci => columnMode(ci) === 'vault');
+}
+
+/** Same value? Numbers compare as numbers ('1' and 1), dates by their written form. */
+function sameValue(a, b) {
+  if (isNum(a) && isNum(b)) return Number(a) === Number(b);
+  return cellText(a) === cellText(b);
+}
+
+/** The settings that shaped this run. The passphrase and Vault phrase themselves are never recorded. */
+function runSettings(modesUsed) {
+  const s = {};
+  if (modesUsed.includes('lite')) s.lite = {
+    method: state.liteMethod, noise_percent: parseInt($('liteNoise').value),
+    decimals: decSetting('liteDec') < 0 ? 'auto' : decSetting('liteDec'), preserve_sign: $('liteSign').checked,
+  };
+  if (modesUsed.includes('strong')) s.strong = {
+    distortion: parseInt($('strongDist').value), mix_percent: parseInt($('strongMix').value),
+    output_scale: parseInt($('strongScale').value), decimals: parseInt($('strongDec').value),
+  };
+  if (modesUsed.includes('vault')) s.vault = {
+    preserve_shape: $('vaultShape').checked, decimals: decSetting('vaultDec') < 0 ? 'auto' : decSetting('vaultDec'),
+    phrase_used: Boolean($('vaultSeed').value.trim()),
+  };
+  if (modesUsed.includes('date')) {
+    const g = $('dateGroup').value;
+    s.date = { shift_days: '1 to 365, either direction', one_shift_per: g === '' ? 'row' : state.headers[Number(g)] };
+  }
+  return s;
 }
 
 /**
  * Build the run report describing what happened, and store it on state.
- * @param {Array<Array>} rows      original rows
+ * @param {Array<Array>} rows      ORIGINAL rows (also after a second pass)
  * @param {Array<Array>} masked    masked rows
  * @param {string[]} modesUsed
+ * @param {{passes?:number, notRemasked?:string[]}} [extra]
  */
-function buildRunReport(rows, masked, modesUsed) {
-  let changed = 0;
-  const changedByCol = {};
-  masked.forEach((row, ri) =>
-    state.selectedCols.forEach(ci => {
-      if (row[ci] !== rows[ri][ci]) { changed++; changedByCol[ci] = (changedByCol[ci] || 0) + 1; }
-    })
-  );
+function buildRunReport(rows, masked, modesUsed, extra = {}) {
+  const passphrase = ($('labelPassphrase') && $('labelPassphrase').value.trim()) || '';
+  const columns = [...state.selectedCols].map(ci => {
+    const c = {
+      index:          ci,
+      name:           state.headers[ci] || 'col_' + (ci + 1),
+      type:           state.colTypes[ci],
+      mode:           columnMode(ci),
+      overridden:     Boolean(state.colModeOverrides[ci]),
+      values_changed: 0, values_unchanged: 0, blank: 0,
+      missing_kept: 0, labelled_non_conforming: 0, rounded_to_zero: 0,
+    };
+    const numericEngine = !isLabelColumn(ci) && c.type === 'numeric';
+    masked.forEach((row, ri) => {
+      const orig = rows[ri][ci];
+      if (isBlank(orig)) { c.blank++; return; }
+      if (!isLabelColumn(ci) && isMissing(orig)) { c.missing_kept++; return; }
+      if (!isLabelColumn(ci) && needsLabel(ci, orig)) c.labelled_non_conforming++;
+      if (sameValue(orig, row[ci])) c.values_unchanged++;
+      else {
+        c.values_changed++;
+        if (numericEngine && isNum(row[ci]) && Number(row[ci]) === 0 && Number(orig) !== 0 && c.mode !== 'strong') c.rounded_to_zero++;
+      }
+    });
+    return c;
+  });
+  const changed = columns.reduce((a, c) => a + c.values_changed, 0);
 
-  // A selected column whose masked values are identical to the original for every row is a
-  // bug, not a successfully-anonymized column with unlucky masking — surface it instead of
-  // silently reporting success (DM-1). rows.length === 0 is excluded (nothing to compare).
-  const unchangedColumns = rows.length === 0 ? [] : [...state.selectedCols]
-    .filter(ci => !changedByCol[ci])
-    .map(ci => state.headers[ci] || 'col_' + (ci + 1));
-
-  const columns = [...state.selectedCols].map(ci => ({
-    index:         ci,
-    name:          state.headers[ci] || 'col_' + (ci + 1),
-    type:          state.colTypes[ci],
-    mode:          state.colTypes[ci] === 'date' ? 'date' : effectiveMode(ci),
-    overridden:    Boolean(state.colModeOverrides[ci]),
-    values_changed: changedByCol[ci] || 0,
-  }));
+  // A selected column in which nothing changed is surfaced rather than reported as success (DM-1).
+  const unchangedColumns = rows.length === 0 ? [] : columns.filter(c => !c.values_changed).map(c => c.name);
 
   state.lastRunReport = {
     tool:            'DataMask',
+    tool_version:    TOOL_VERSION,
     generated_at:    new Date().toISOString(),
     source_file:     state.fileName,
     sheet:           state.activeSheet || null,
     global_mode:     state.selMode,
     lite_method:     modesUsed.includes('lite') ? state.liteMethod : null,
     modes_used:      modesUsed,
+    settings:        runSettings(modesUsed),
+    passphrase_used: Boolean(passphrase),
+    passes:          extra.passes || 1,
+    not_remasked_in_later_passes: extra.notRemasked || [],
     per_column_overrides: Object.keys(state.colModeOverrides).length > 0,
     rows_processed:  rows.length,
     total_columns:   state.headers.length,
     columns_anonymized: state.selectedCols.size,
+    columns_not_masked: notMaskedNames(),
     values_changed:  changed,
     columns,
     unchanged_columns: unchangedColumns,
-    note:            'Generated locally in-browser. No data left this device. Original values are NOT included in this report.',
+    note:            'Generated locally in-browser. No data left this device. Original values are NOT included in this report. It is an audit log: random runs cannot be reproduced from it.',
   };
   return changed;
+}
+
+/** Headers of the columns that are exported as they were. */
+function notMaskedNames() {
+  return state.headers.map((h, i) => state.selectedCols.has(i) ? null : h || 'col_' + (i + 1)).filter(x => x !== null);
+}
+
+/** The sentences shown with the result: what was labelled, kept, unchanged or not selected. */
+function runMessages(report) {
+  const msgs = [];
+  const list = (key, f) => report.columns.filter(c => c[key]).map(f).join(', ');
+  const labelled = list('labelled_non_conforming', c => `${c.name} (${c.labelled_non_conforming})`);
+  if (labelled) msgs.push(`Not a number or date, replaced by a label: ${labelled}. This includes entries such as <0.5.`);
+  const missing = list('missing_kept', c => `${c.name} (${c.missing_kept})`);
+  if (missing) msgs.push(`Missing-value words kept as they are: ${missing}.`);
+  const unchanged = report.columns
+    .filter(c => c.values_unchanged > 0.05 * (c.values_changed + c.values_unchanged))
+    .map(c => `${c.name} (${c.values_unchanged} of ${c.values_changed + c.values_unchanged})`);
+  if (unchanged.length) msgs.push(`WARNING, values identical to the original: ${unchanged.join(', ')}. For coded columns such as 0/1 use Labels, Replace or Vault.`);
+  const zeroed = list('rounded_to_zero', c => `${c.name} (${c.rounded_to_zero})`);
+  if (zeroed) msgs.push(`WARNING, non-zero values rounded to 0: ${zeroed}. Set decimal places to Auto.`);
+  if (report.columns_not_masked.length) msgs.push(`Not masked: ${report.columns_not_masked.join(', ')}.`);
+  return msgs;
+}
+
+function showRunSummary(changed, rows) {
+  const report = state.lastRunReport;
+  $('doneMsg').textContent = `${changed.toLocaleString()} values anonymized across ${state.selectedCols.size} column(s) — ${rows.length.toLocaleString()} rows processed.`;
+  const msgs = runMessages(report);
+  $('runNotes').innerHTML = msgs.map(m => `<div class="notice ${m.startsWith('WARNING') || m.startsWith('Not masked') ? 'n-warn' : 'n-info'}" style="margin-bottom:.4rem"><span>${escapeHtml(m)}</span></div>`).join('');
+  const bad = report.columns.filter(c => c.values_unchanged > 0.05 * (c.values_changed + c.values_unchanged) || c.rounded_to_zero || !c.values_changed);
+  if (bad.length) notify(`Warning: check ${bad.map(c => c.name).join(', ')} — some or all values were not properly masked. See the notes above the table.`, 'warn', 8000);
+  $('mappingSection').classList.toggle('hidden', mappingColumns().length === 0);
+}
+
+/** Selected columns that actually have labels (DAT-R1-25). */
+function mappingColumns() {
+  return Object.keys(state.textLabelMap).filter(ci => state.selectedCols.has(Number(ci)));
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1895,6 +2209,7 @@ $('runMask').addEventListener('click', async () => {
   try {
     const { masked, modesUsed } = await runAnonymization(rows, vaultProgressCb);
     state.maskedData = masked;
+    state.passes = 1;
 
     const changed = buildRunReport(rows, masked, modesUsed);
 
@@ -1903,22 +2218,12 @@ $('runMask').addEventListener('click', async () => {
     ).join('');
     $('modeUsed').innerHTML = badges + (modesUsed.length > 1
       ? '<div class="panel-sub" style="margin:0">Per-column overrides were applied — different columns used different modes.</div>' : '');
-    $('doneMsg').textContent = `${changed.toLocaleString()} values anonymized across ${state.selectedCols.size} column(s) — ${rows.length.toLocaleString()} rows processed.`;
-
-    const unchanged = state.lastRunReport.unchanged_columns;
-    if (unchanged.length) {
-      notify(
-        `Warning: ${unchanged.join(', ')} — selected but no values changed. Check that this column's type/mode actually masks it.`,
-        'warn', 8000
-      );
-    }
-
-    $('mappingSection').classList.toggle('hidden', Object.keys(state.textLabelMap).length === 0);
+    showRunSummary(changed, rows);
     renderResult();
     goStep(4);
   } catch (err) {
     console.error(err);
-    notify('An error occurred during anonymization. See the browser console for details.', 'error', 6000);
+    notify(err.userMessage || 'An error occurred during anonymization. See the browser console for details.', 'error', 6000);
   } finally {
     $('vaultProgress').classList.remove('visible');
     $('vaultProgressFill').style.width = '0%';
@@ -1936,8 +2241,12 @@ $('runMask').addEventListener('click', async () => {
  *  with an apostrophe so spreadsheet apps treat it as literal text instead of evaluating
  *  it as a live formula when the exported file is opened (DM-15). */
 function neutralizeFormula(s) {
-  return /^[=+\-@]/.test(s) ? "'" + s : s;
+  // A plain number such as -0.79 is data, not a formula (DAT-R1-02).
+  if (PLAIN_NUMBER.test(s.trim()) && !/^[\t\r]/.test(s) || s === '-') return s;
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
+
+const csvField = s => /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 
 function dlBlob(content, name, mime) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -1946,6 +2255,29 @@ function dlBlob(content, name, mime) {
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/** Excel sheet names: at most 31 characters and none of []:*?/\ (DAT-R1-10). */
+function safeSheetName(name) {
+  return String(name || '').replace(/[\[\]:*?\/\\]/g, '_').slice(0, 31).replace(/^'+|'+$/g, '') || 'Data';
+}
+
+/** JSON keys must be unique: repeated headers become OD, OD_2 (DAT-R1-20). */
+function uniqueKeys(headers) {
+  const used = new Set();
+  return headers.map((h, i) => {
+    const base = h || 'col_' + (i + 1);
+    let key = base;
+    for (let n = 2; used.has(key); n++) key = `${base}_${n}`;
+    used.add(key);
+    return key;
+  });
+}
+
+/** A value as an .xlsx cell: a true number only when nothing is lost in the round trip (DAT-R1-03). */
+function xlsxValue(v) {
+  if (typeof v === 'string' && v !== '' && String(Number(v)) === v) return Number(v);
+  return v;
 }
 
 /**
@@ -1957,17 +2289,21 @@ function exportAs(format, filename) {
   const allRows = [state.headers, ...state.maskedData];
 
   if (format === 'xlsx') {
-    const ws = XLSX.utils.aoa_to_sheet(allRows);
+    const ws = XLSX.utils.aoa_to_sheet([state.headers, ...state.maskedData.map(r => r.map(xlsxValue))], { UTC: true });
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, state.activeSheet || 'Sheet1');
+    XLSX.utils.book_append_sheet(wb, ws, safeSheetName(state.activeSheet || 'Sheet1'));
     XLSX.writeFile(wb, filename + '.xlsx');
     return;
   }
 
   if (format === 'json') {
+    const keys = uniqueKeys(state.headers);
+    if (keys.some((k, i) => state.headers[i] && k !== state.headers[i])) {
+      notify('Repeated column names were numbered (for example OD_2) so that no column is lost in JSON.', 'warn', 6000);
+    }
     const objects = state.maskedData.map(row => {
-      const obj = {};
-      state.headers.forEach((h, i) => { obj[h || 'col_' + (i + 1)] = row[i] ?? ''; });
+      const obj = Object.create(null);
+      keys.forEach((k, i) => { obj[k] = row[i] instanceof Date ? formatDate(row[i]) : row[i] ?? ''; });
       return obj;
     });
     dlBlob(JSON.stringify(objects, null, 2), filename + '.json', 'application/json');
@@ -1979,17 +2315,10 @@ function exportAs(format, filename) {
   const mime = format === 'csv' ? 'text/csv' : format === 'tsv' ? 'text/tab-separated-values' : 'text/plain';
   const content = allRows.map(row =>
     row.map(v => {
-      // Neutralise formula-leading characters once, on the raw value, before any
-      // CSV quoting decision — standard CSV-injection mitigation so a hostile
-      // source cell doesn't become a live formula when opened in Excel (DM-15).
-      const s = neutralizeFormula(String(v ?? ''));
-      if (format === 'csv') {
-        // CSV quoting preserves embedded newlines correctly (RFC 4180) — only
-        // TSV/TXT (no quoting mechanism here) need newlines neutralised (DM-11).
-        if (s.includes(',') || s.includes('"') || s.includes('\n'))
-          return `"${s.replace(/"/g, '""')}"`;
-        return s;
-      }
+      // Neutralise formula-leading text once, on the raw value, before any CSV quoting (DM-15).
+      const s = neutralizeFormula(cellText(v));
+      // CSV quoting preserves embedded newlines; TSV/TXT have no quoting, so strip them (DM-11).
+      if (format === 'csv') return csvField(s);
       return s.replace(/\t/g, ' ').replace(/\r\n|\r|\n/g, ' ');
     }).join(sep)
   ).join('\n');
@@ -2046,8 +2375,13 @@ function promptFilename(defaultName) {
 async function handleDownload(format) {
   const name = await promptFilename(`${state.fileName}_${state.selMode}`);
   if (!name) return;
-  exportAs(format, name);
-  notify(`Downloaded as ${name}.${format}`, 'success');
+  try {
+    exportAs(format, name);
+    notify(`Downloaded as ${name}.${format}`, 'success');
+  } catch (err) {
+    console.error(err);
+    notify(`Could not write the .${format} file: ${err.message}`, 'error', 7000);
+  }
 }
 
 ['dlXlsx', 'dlCsv', 'dlTsv', 'dlTxt', 'dlJson'].forEach(id => makeKeyActivatable($(id)));
@@ -2063,10 +2397,7 @@ $('dlJson').addEventListener('click', () => handleDownload('json'));
 
 $('copyOutput').addEventListener('click', async () => {
   const content = [state.headers, ...state.maskedData].map(row =>
-    row.map(v => {
-      const s = neutralizeFormula(String(v ?? ''));
-      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-    }).join(',')
+    row.map(v => csvField(neutralizeFormula(cellText(v)))).join(',')
   ).join('\n');
   try {
     await navigator.clipboard.writeText(content);
@@ -2082,18 +2413,16 @@ $('copyOutput').addEventListener('click', async () => {
 
 async function exportMapping(format) {
   const map     = state.textLabelMap;
-  const colKeys = Object.keys(map);
+  const colKeys = mappingColumns();
   if (!colKeys.length) { notify('No text label mapping was generated.', 'warn'); return; }
 
   const name = await promptFilename(`${state.fileName}_${state.selMode}_mapping`);
   if (!name) return;
 
   if (format === 'json') {
-    const out = {};
-    colKeys.forEach(ci => {
-      const colName = state.headers[ci] || 'col_' + (parseInt(ci) + 1);
-      out[colName] = map[ci];
-    });
+    const out = Object.create(null);
+    const keys = uniqueKeys(state.headers);
+    colKeys.forEach(ci => { out[keys[ci]] = map[ci]; });
     dlBlob(JSON.stringify(out, null, 2), name + '.json', 'application/json');
   } else {
     const rows = [['column_name', 'original_value', 'anonymized_label']];
@@ -2101,12 +2430,10 @@ async function exportMapping(format) {
       const colName = state.headers[ci] || 'col_' + (parseInt(ci) + 1);
       Object.entries(map[ci]).forEach(([orig, label]) => rows.push([colName, orig, label]));
     });
-    const csv = rows.map(r =>
-      r.map(v => {
-        const s = neutralizeFormula(String(v));
-        return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-      }).join(',')
-    ).join('\n');
+    const csv = rows.map(r => r.map(v => csvField(neutralizeFormula(String(v)))).join(',')).join('\n');
+    if (rows.some(r => neutralizeFormula(String(r[1])) !== String(r[1]))) {
+      notify('Some original values start like a formula and carry a leading apostrophe in this CSV. The JSON mapping holds them exactly.', 'warn', 7000);
+    }
     dlBlob(csv, name + '.csv', 'text/csv');
   }
   state.mappingExported = true;
@@ -2125,6 +2452,7 @@ function reportToText(r) {
   const L = [];
   L.push('DataMask — anonymization run report');
   L.push('===================================');
+  L.push(`DataMask version:     ${r.tool_version}`);
   L.push(`Generated:            ${r.generated_at}`);
   L.push(`Source file:          ${r.source_file}`);
   if (r.sheet) L.push(`Sheet:                ${r.sheet}`);
@@ -2135,10 +2463,18 @@ function reportToText(r) {
   L.push(`Rows processed:       ${r.rows_processed}`);
   L.push(`Columns anonymized:   ${r.columns_anonymized} of ${r.total_columns}`);
   L.push(`Values changed:       ${r.values_changed}`);
+  L.push(`Passes:               ${r.passes}`);
+  if (r.not_remasked_in_later_passes.length) L.push(`Not re-masked later:  ${r.not_remasked_in_later_passes.join(', ')}`);
+  L.push(`Passphrase used:      ${r.passphrase_used ? 'yes' : 'no'}`);
+  L.push(`Not masked:           ${r.columns_not_masked.join(', ') || 'none'}`);
+  Object.entries(r.settings).forEach(([mode, s]) =>
+    L.push(`Settings (${mode}):`.padEnd(22) + Object.entries(s).map(([k, v]) => `${k}=${v}`).join(', ')));
   L.push('');
   L.push('Columns:');
   r.columns.forEach(c => {
     L.push(`  - [${c.index}] ${c.name}  (${c.type})  →  ${c.mode}${c.overridden ? '  [override]' : ''}`);
+    L.push('      ' + ['values_changed', 'values_unchanged', 'blank', 'missing_kept', 'labelled_non_conforming', 'rounded_to_zero']
+      .map(k => `${k}=${c[k]}`).join(', '));
   });
   L.push('');
   L.push(r.note);
@@ -2190,11 +2526,21 @@ $('reAnonymize').addEventListener('click', async () => {
   try {
     // rebuildTextMap:false — preserve the existing original→label map as-is rather than
     // rebuilding it from these already-masked rows (DM-6).
-    const { masked, modesUsed } = await runAnonymization(rows, vaultProgressCb, { rebuildTextMap: false });
+    // Labels and shifted dates are not masked again; say which columns that is.
+    const notRemasked = [...state.selectedCols].filter(ci => ['labels', 'date'].includes(columnMode(ci)))
+      .map(ci => state.headers[ci] || 'col_' + (ci + 1));
+    const earlier = state.lastRunReport ? state.lastRunReport.modes_used : [];
+    const { masked, modesUsed } = await runAnonymization(rows, vaultProgressCb, { rebuildTextMap: false, shiftDates: false });
     state.maskedData = masked;
-    buildRunReport(rows, masked, modesUsed);   // refresh report so a later download reflects this round
+    state.passes++;
+    // Compare with the ORIGINAL rows, so the report describes the file as a whole (DAT-R1-19).
+    const original = state.rawData.slice(1);
+    const changed = buildRunReport(original, masked, [...new Set([...earlier, ...modesUsed])], { passes: state.passes, notRemasked });
+    showRunSummary(changed, original);
     renderResult();
-    notify('Re-anonymization applied — output updated.', 'success');
+    notify(notRemasked.length
+      ? `Second pass applied to numeric columns. Not masked again: ${notRemasked.join(', ')}.`
+      : 'Re-anonymization applied — output updated.', 'success', 6000);
   } catch (err) {
     console.error(err);
     notify('Re-anonymization failed. See browser console for details.', 'error');
@@ -2211,7 +2557,10 @@ $('reAnonymize').addEventListener('click', async () => {
 // ══════════════════════════════════════════════════════════════════════
 
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input, textarea, select')) return;
+  if (e.defaultPrevented || e.target.matches('input, textarea, select')) return;
+  // Enter on a button, card, summary or link belongs to that control, not to "go on" (DAT-R1-09).
+  if (e.key === 'Enter' && (!$('filenameModal').classList.contains('hidden') ||
+      (e.target.closest && e.target.closest('button, summary, a, [role="button"]')))) return;
   const activePanel = [1, 2, 3, 4].find(i => $('panel' + i).classList.contains('visible'));
 
   if (e.key === 'Escape') {
@@ -2230,6 +2579,8 @@ document.addEventListener('keydown', e => {
 // START OVER
 // ══════════════════════════════════════════════════════════════════════
 
+$('toStep1').addEventListener('click', () => $('startOver').click());
+
 $('startOver').addEventListener('click', () => {
   state.lastObjectURLs.forEach(u => URL.revokeObjectURL(u));
   state.workbook       = null;
@@ -2244,6 +2595,16 @@ $('startOver').addEventListener('click', () => {
   state.lastRunReport  = null;
   state.lastObjectURLs = [];
   state.selectedCols.clear();
+  state.labelPhrase = '';
+  state.dataNotes = [];
+  state.encodingNote = '';
+  state.dateOrder = {};
+  state.passes = 0;
+  $('labelPassphrase').value = '';
+  $('vaultSeed').value = '';
+  $('dataNotes').innerHTML = '';
+  $('runNotes').innerHTML = '';
+  $('dateGroup').innerHTML = '';
   fileInput.value = '';
   $('sheetTabs').innerHTML = '';
   $('statsBar').classList.add('hidden');

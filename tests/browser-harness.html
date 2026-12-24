@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>harness</title></head>
+<body style="margin:0">
+<iframe id="app" src="/data_anonymizer.html" style="width:390px;height:844px;border:0"></iframe>
+<script>
+// Drives the real, unmodified page in an iframe (phone width) through its DOM.
+const frame = document.getElementById('app');
+frame.addEventListener('load', async () => {
+  const results = [];
+  const record = (name, pass, detail) => results.push({ name, pass: !!pass, detail: String(detail ?? '') });
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    const w = frame.contentWindow, d = w.document, $ = id => d.getElementById(id);
+    const panel = () => [1, 2, 3, 4].find(i => $('panel' + i).classList.contains('visible'));
+    const enter = el => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const toasts = () => [...d.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
+    const overflow = () => d.documentElement.scrollWidth;
+    const clicks = [];
+    w.HTMLAnchorElement.prototype.click = function () { clicks.push(this.download); };
+    const wrote = [];
+    const realWrite = w.XLSX.write;
+    w.XLSX.writeFile = (wb, name) => { realWrite(wb, { type: 'array', bookType: 'xlsx' }); wrote.push(name); };
+
+    record('DAT-R1-17: no insecure-context warning on a secure page', w.isSecureContext && !$('labelPassphrase').disabled);
+
+    w.injectParsedData([['patient_name', 'v', 'visit'], ['Ann Synthetic', '1', '2024-01-02'], ['Ben Synthetic', '2', '2024-01-09']], 'a_plain_text_export_with_a_very_long_name_2024');
+    record('DAT-R1-24: step 2 has a way back', $('toStep1'));
+    record('DAT-R1-16: step 2 fits 390 px', overflow() <= 390, overflow());
+    $('clearSel').click();
+    d.querySelectorAll('.col-cb')[1].click();
+    enter($('clearSel'));
+    record('DAT-R1-09: Enter on Clear stays on step 2', panel() === 2, panel());
+    enter(d.body);
+    record('DAT-R1-09: Enter on the page still moves on', panel() === 3, panel());
+    d.querySelector('[data-mode="vault"]').click();
+    for (const [name, el] of [['Vault card', d.querySelector('[data-mode="vault"]')], ['Back', $('backTo2')], ['overrides summary', d.querySelector('#panel3 summary')]]) {
+      enter(el);
+      await sleep(100);
+      record('DAT-R1-09: Enter on ' + name + ' does not run the masking', panel() !== 4, panel());
+      if (panel() !== 3) $('toStep3').click();
+    }
+    record('DAT-R1-16: step 3 fits 390 px', overflow() <= 390, overflow());
+    d.querySelector('[data-mode="lite"]').click();
+    d.querySelector('[data-lm="shuffle"]').click();
+    record('DAT-R1-11: decimals, noise and sign are greyed out for Shuffle', $('liteDec').disabled && $('liteSign').disabled && $('liteNoise').disabled);
+    d.querySelector('[data-lm="noise"]').click();
+    $('runMask').click();
+    await sleep(200);
+    record('run reaches step 4', panel() === 4, panel() + ' ' + toasts());
+    record('DAT-R1-23: unmasked columns are listed', /Not masked: patient_name, visit/.test($('runNotes').textContent), $('runNotes').textContent);
+    record('DAT-R1-16: step 4 fits 390 px', overflow() <= 390, overflow());
+    const masked = [...d.querySelectorAll('#resultTable tbody tr:first-child td')].map(td => td.className);
+    record('DAT-R1-30: result colour follows the column', masked[1] === 'is-mod-lite' && masked[0] === '', JSON.stringify(masked));
+    $('dlXlsx').click();
+    await sleep(50);
+    $('modalConfirm').click();
+    await sleep(50);
+    record('DAT-R1-10: .xlsx is written for a long file name', wrote.length === 1, toasts());
+
+    // DAT-R1-24: an empty file is refused with a message.
+    $('startOver').click();
+    const dt = new w.DataTransfer();
+    dt.items.add(new w.File(['a,b,c\n'], 'header_only.csv', { type: 'text/csv' }));
+    $('fileInput').files = dt.files;
+    $('fileInput').dispatchEvent(new w.Event('change'));
+    await sleep(400);
+    record('DAT-R1-24: a header-only CSV stays on step 1 with a message', panel() === 1 && /only one row/.test(toasts()), panel() + ' ' + toasts());
+
+    // DAT-R1-21 / 01 end to end: a Latin-1 CSV through the real file input.
+    const dt2 = new w.DataTransfer();
+    dt2.items.add(new w.File([new Uint8Array([...'name,v\nM'].map(c => c.charCodeAt(0)).concat(0xFC, ...'ller,1\nX,2\n'.split('').map(c => c.charCodeAt(0))))], 'latin1.csv'));
+    $('fileInput').files = dt2.files;
+    $('fileInput').dispatchEvent(new w.Event('change'));
+    for (let k = 0; k < 100 && panel() !== 2; k++) await sleep(100);
+    record('DAT-R1-21: Latin-1 CSV loads readably and says so',
+      /Müller/.test($('previewTable').textContent) && /Windows-1252/.test($('dataNotes').textContent), panel() + ' ' + toasts() + ' / ' + $('dataNotes').textContent);
+  } catch (err) {
+    record('harness crashed', false, err && err.stack || err);
+  }
+  document.title = 'DONE:' + JSON.stringify(results);
+});
+</script>
+</body></html>

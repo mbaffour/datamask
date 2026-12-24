@@ -26,17 +26,23 @@ import vm from 'node:vm';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
-const HTML_PATH = path.join(ROOT, 'data_anonymizer.html');
+// DM_HTML lets a test run be pointed at another copy of the page (e.g. an older release).
+const HTML_PATH = process.env.DM_HTML || path.join(ROOT, 'data_anonymizer.html');
 const VENDOR_PATH = path.join(ROOT, 'vendor', 'xlsx.full.min.js');
 
 const require = createRequire(import.meta.url);
 
 const EXPORT_NAMES = [
   'state', 'isNum', 'minMax', 'shuffle', 'parseDelimitedText', 'sheetToRows',
-  'detectType', 'isLabelType', 'buildTextLabelMap', 'applyTextLabels',
+  'detectType', 'injectParsedData', 'isLabelType', 'buildTextLabelMap', 'applyTextLabels',
   'applyLite', 'applyStrong', 'applyVault', 'applyDateShift',
   'groupColsByMode', 'effectiveMode', 'runAnonymization', 'buildRunReport',
   'exportAs', 'neutralizeFormula', 'MODE_LABELS',
+];
+// Added in 1.2.0; exported only if the page defines them, so older pages still load.
+const OPTIONAL_NAMES = [
+  'setData', 'decodeText', 'runMessages', 'reportToText', 'exportMapping', 'safeSheetName',
+  'xlsxValue', 'looksLikeId', 'columnMode', 'formatDate', 'asDate',
 ];
 
 /** A generic auto-vivifying fake DOM element — supports every method/property the
@@ -70,7 +76,7 @@ function makeElement(id) {
   };
 }
 
-export function loadApp() {
+export function loadApp({ crypto = globalThis.crypto } = {}) {
   const html = readFileSync(HTML_PATH, 'utf8');
   const match = html.match(/<script>\n([\s\S]*?)\n<\/script>\n<\/body>/);
   if (!match) throw new Error('Could not locate the inline <script> block in data_anonymizer.html');
@@ -80,10 +86,9 @@ export function loadApp() {
   // global object — see module docstring above.
   code = code.replace(/^'use strict';\s*\n/, '');
   code += `\nglobalThis.__extract = { ${EXPORT_NAMES.join(', ')} };\n`;
-  // vm.createContext() gives this code its own realm with its own Date/Array/Object
-  // built-ins — an object built with Node's outer `Date` would fail `instanceof Date`
-  // checks made from inside the sandbox. Expose the sandbox's own Date constructor so
-  // tests can build Date values the extracted code will actually recognize as dates.
+  code += OPTIONAL_NAMES.map(n => `if (typeof ${n} === 'function') __extract.${n} = ${n};\n`).join('');
+  // The sandbox is given Node's own Date (below) so that dates built by the vendored
+  // SheetJS, which lives in the outer realm, pass `instanceof Date` inside it.
   code += `\nglobalThis.__vmDate = Date;\n`;
 
   const XLSX = require(VENDOR_PATH);
@@ -102,24 +107,28 @@ export function loadApp() {
     body: makeElement('body'),
   };
 
+  const downloads = [];   // { name?, text } for Blob downloads, { workbook } for .xlsx
   const sandbox = {
-    XLSX,
+    Date,
+    XLSX: { ...XLSX, utils: XLSX.utils, writeFile: (workbook, name) => downloads.push({ workbook, name }) },
     document,
     navigator: { clipboard: { readText: async () => '', writeText: async () => {} } },
     location: { protocol: 'https:', hostname: 'localhost' },
-    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL() {} },
+    URL: { createObjectURL: b => { downloads.push({ text: b.parts.join('') }); return 'blob:mock'; }, revokeObjectURL() {} },
     Blob: class Blob { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } },
-    crypto: globalThis.crypto,
+    crypto,
     TextEncoder,
+    TextDecoder,
     Uint32Array,
     console,
-    setTimeout,
+    // Long timers (URL revocation, toast removal) must not hold the test process open.
+    setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); if (ms > 1000) t.unref(); return t; },
     requestAnimationFrame: fn => setTimeout(fn, 0),
   };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: 'data_anonymizer.inline.js' });
 
-  return { ...sandbox.__extract, $, document, XLSX, Date: sandbox.__vmDate };
+  return { ...sandbox.__extract, $, document, XLSX, Date: sandbox.__vmDate, downloads };
 }
 
 /** Objects/arrays built inside the vm sandbox belong to a different realm than the

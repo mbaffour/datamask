@@ -1,0 +1,327 @@
+// Regression tests for the December 2026 loop (DAT-R1-xx). All data is synthetic.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadApp, toPlain } from './lib/extract.mjs';
+
+/** An app with the page's default settings and one dataset loaded (first row = headers). */
+function withData(table, select, opts = {}) {
+  const app = loadApp(opts.load);
+  const d = { liteNoise: '25', liteDec: '-1', strongDist: '5', strongMix: '15', strongScale: '1000',
+    strongDec: '3', vaultDec: '-1', labelPassphrase: '', vaultSeed: '', dateGroup: '', ...opts.settings };
+  Object.entries(d).forEach(([id, v]) => { app.$(id).value = v; });
+  app.$('liteSign').checked = true;
+  app.$('vaultShape').checked = true;
+  app.state.selMode = opts.mode || 'lite';
+  app.state.liteMethod = opts.method || 'noise';
+  (app.setData || app.injectParsedData)(table);
+  select.forEach(c => app.state.selectedCols.add(app.state.headers.indexOf(c)));
+  app.rows = table.slice(1);
+  return app;
+}
+async function run(app) {
+  const { masked, modesUsed } = await app.runAnonymization(app.rows);
+  app.state.maskedData = masked;
+  app.buildRunReport(app.rows, masked, modesUsed);
+  return toPlain(masked);
+}
+const col = (rows, i) => rows.map(r => r[i]);
+const report = (app, name) => toPlain(app.state.lastRunReport).columns.find(c => c.name === name);
+
+test('DAT-R1-01: text in numeric columns is labelled, before and after row 200, in every mode', async () => {
+  const table = [['mrn', 'late_id', 'keep']];
+  for (let i = 0; i < 300; i++) {
+    table.push([i % 10 === 0 ? `MRN-SYNTH${i}` : String(1000 + i), i < 270 ? String(i + 1) : `Synthetic Name${i}`, i === 5 ? 'NA' : 'x']);
+  }
+  for (const mode of ['lite', 'strong', 'vault']) {
+    const app = withData(table, ['mrn', 'late_id'], { mode });
+    const out = await run(app);
+    out.forEach((r, i) => assert.doesNotMatch(r[0] + '|' + r[1], /SYNTH|Name/, `${mode} row ${i}`));
+    assert.equal(report(app, 'mrn').labelled_non_conforming, 30);
+    assert.equal(report(app, 'late_id').labelled_non_conforming, 30);
+  }
+});
+
+test('DAT-R1-01: missing-value words stay, are counted and are announced', async () => {
+  const app = withData([['v'], ['1'], ['2'], ['NA'], ['N/A'], ['.'], ['3'], ['<0.5'], ['4'], ['5'], ['6'], ['7'], ['8'], ['9'], ['10'], ['11'], ['12'], ['13'], ['14'], ['15'], ['16']], ['v']);
+  const out = col(await run(app), 0);
+  assert.deepEqual(out.slice(2, 5), ['NA', 'N/A', '.']);
+  assert.match(out[6], /^SAMPLE_/);
+  assert.equal(report(app, 'v').missing_kept, 3);
+  assert.match(app.runMessages(app.state.lastRunReport).join(' '), /kept as they are: v \(3\)/);
+});
+
+test('DAT-R1-01: text in a date column is labelled', async () => {
+  const table = [['dob']];
+  for (let i = 1; i <= 18; i++) table.push([`2001-02-${String(i).padStart(2, '0')}`]);
+  table.push(['approx 1950 (Synthetic)'], ['unknown person']);
+  const app = withData(table, ['dob']);
+  const out = col(await run(app), 0);
+  assert.match(out[18], /^SAMPLE_/);
+  assert.match(out[19], /^SAMPLE_/);
+  assert.equal(report(app, 'dob').labelled_non_conforming, 2);
+});
+
+test('DAT-R1-02: negative numbers export unchanged, formulae are still neutralised', () => {
+  const app = withData([['a'], ['x']], []);
+  for (const s of ['-5.2', '+3', '-1e-6', '-0.790', '-', '.5']) assert.equal(app.neutralizeFormula(s), s);
+  for (const s of ['=1+1', '-1+cmd', '@SUM(A1)', '+A1', '\t=1', '\r=1']) assert.equal(app.neutralizeFormula(s), "'" + s);
+  app.state.maskedData = [[-0.79], ['=1+1']];
+  app.exportAs('csv', 'f');
+  assert.equal(app.downloads.at(-1).text, "a\n-0.79\n'=1+1");
+});
+
+function sheetFrom(XLSX) {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['name', 'raw', 'thousands', 'pct', 'bigint', 'padded'],
+    ['P0', 0.123456789, 1234567.891, 0.1234567, 1234567890123, 42],
+    ['P1', 0.246913578, 2469135.5, 0.25, 1234567890124, 7],
+  ]);
+  ['B', 'C', 'D', 'F'].forEach((c, i) => ['2', '3'].forEach(r => { ws[c + r].z = ['0.00', '#,##0', '0%', '00000'][i]; }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Data');
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+}
+
+test('DAT-R1-03: .xlsx numbers keep their stored value and export as numbers', () => {
+  const app = loadApp();
+  const wb = app.XLSX.read(new Uint8Array(sheetFrom(app.XLSX)), { type: 'array', cellDates: true, cellNF: true });
+  const rows = app.sheetToRows(wb.Sheets.Data);
+  assert.deepEqual(toPlain(rows[1]), ['P0', 0.123456789, 1234567.891, 0.1234567, 1234567890123, '00042']);
+  app.state.headers = toPlain(rows[0]);
+  app.state.maskedData = [...rows.slice(1), ['007', '47.30', '12', '', '1.5', 'x']];
+  app.state.activeSheet = 'Data';
+  app.exportAs('xlsx', 'f');
+  const ws = app.downloads.at(-1).workbook.Sheets.Data;
+  assert.equal(ws.B2.t, 'n'); assert.equal(ws.B2.v, 0.123456789);
+  assert.equal(ws.E3.v, 1234567890124);
+  assert.equal(ws.F2.t, 's'); assert.equal(ws.F2.v, '00042');
+  assert.deepEqual([ws.A4.t, ws.B4.t, ws.C4.t, ws.E4.t], ['s', 's', 'n', 'n']); // 007 and 47.30 stay text
+});
+
+test('DAT-R1-04: blank and whitespace cells are never zeros', async () => {
+  const table = [['v']];
+  for (let i = 0; i < 300; i++) table.push([i % 3 === 0 ? (i % 2 ? ' ' : '') : String(50 + (i % 10))]);
+  const real = table.slice(1).map(r => r[0]).filter(v => v.trim() !== '');
+  for (const method of ['shuffle', 'replace', 'noise']) {
+    const app = withData(table, ['v'], { method });
+    const out = col(await run(app), 0);
+    out.forEach((v, i) => { if (table[i + 1][0].trim() === '') assert.equal(v, table[i + 1][0]); });
+    const nums = out.filter(v => String(v).trim() !== '').map(Number);
+    assert.equal(nums.length, real.length);
+    if (method === 'shuffle') assert.deepEqual(nums.sort(), real.map(Number).sort());
+    if (method === 'replace') assert.ok(Math.min(...nums) >= 50 && Math.max(...nums) <= 59);
+  }
+  const app = withData(table, ['v'], { mode: 'vault', settings: { vaultSeed: 'seeded phrase' } });
+  const nums = col(await run(app), 0).filter(v => String(v).trim() !== '').map(Number);
+  const mean = nums.reduce((a, b) => a + b) / nums.length;
+  assert.ok(Math.abs(mean - 54.5) < 0.8, 'vault mean ' + mean);
+  assert.ok(Math.min(...nums) >= 48);
+});
+
+test('DAT-R1-05: dates in unselected columns do not move with the time zone', () => {
+  const before = process.env.TZ;
+  try {
+    for (const TZ of ['America/Chicago', 'Asia/Tokyo', 'UTC']) {
+      process.env.TZ = TZ;
+      const app = loadApp();
+      app.state.headers = ['visit'];
+      app.state.maskedData = [[new Date('2024-01-15T00:00:00Z')], [new Date('2024-07-15T13:30:00Z')]];
+      app.state.activeSheet = 'Data';
+      app.exportAs('csv', 'f');
+      assert.equal(app.downloads.at(-1).text, 'visit\n2024-01-15\n2024-07-15T13:30:00', TZ);
+      app.exportAs('json', 'f');
+      assert.deepEqual(JSON.parse(app.downloads.at(-1).text)[0], { visit: '2024-01-15' }, TZ);
+      app.exportAs('xlsx', 'f');
+      assert.equal(app.downloads.at(-1).workbook.Sheets.Data.A2.v, 45306, TZ); // Excel serial of 2024-01-15
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+  }
+});
+
+test('DAT-R1-06: unchanged values are counted as unchanged and warned about', async () => {
+  const table = [['hiv', 'zero']];
+  for (let i = 0; i < 100; i++) table.push([String(i % 2), '0']);
+  const app = withData(table, ['hiv', 'zero'], { settings: { liteDec: '0' } });
+  await run(app);
+  const r = toPlain(app.state.lastRunReport);
+  assert.equal(r.values_changed, 0);
+  assert.deepEqual(r.unchanged_columns, ['hiv', 'zero']);
+  assert.equal(report(app, 'hiv').values_unchanged, 100);
+  assert.match(app.runMessages(app.state.lastRunReport).join(' '), /WARNING, values identical.*hiv \(100 of 100\)/);
+});
+
+test('DAT-R1-07: the two ids that collided get different 16-character labels', async () => {
+  const app = withData([['id'], ['PT-043781'], ['PT-058290']], ['id'], { settings: { labelPassphrase: 'study' } });
+  const out = col(await run(app), 0);
+  assert.notEqual(out[0], out[1]);
+  out.forEach(l => assert.match(l, /^SAMPLE_[0-9A-Z]{16}$/));
+  assert.equal(out[0], 'SAMPLE_' + await expectedLabel('study::PT-043781')); // independent reference
+});
+async function expectedLabel(s) {
+  const { createHash } = await import('node:crypto');
+  const n = BigInt('0x' + createHash('sha256').update(s).digest('hex').slice(0, 32));
+  return (n % 36n ** 16n).toString(36).toUpperCase().padStart(16, '0');
+}
+
+test('DAT-R1-07: a label collision stops the run with a message', async () => {
+  const crypto = { subtle: { digest: async () => new ArrayBuffer(32) } };
+  const app = withData([['id'], ['alpha'], ['beta']], ['id'], { load: { crypto }, settings: { labelPassphrase: 'p' } });
+  await assert.rejects(run(app), /same label/);
+});
+
+test('DAT-R1-08: a passphrase typed after a first run is applied', async () => {
+  const app = withData([['name'], ['Ann Synthetic'], ['Ben Synthetic']], ['name']);
+  assert.match((await run(app))[0][0], /^SAMPLE_\d{3}$/);
+  app.$('labelPassphrase').value = 'study';
+  assert.match((await run(app))[0][0], /^SAMPLE_[0-9A-Z]{16}$/);
+});
+
+test('DAT-R1-10: sheet names are made legal for Excel', () => {
+  const app = loadApp();
+  assert.equal(app.safeSheetName('a_plain_text_export_with_a_very_long_name_2024').length, 31);
+  assert.equal(app.safeSheetName('a[1]:b*?/\\c'), 'a_1__b____c');
+  assert.equal(app.safeSheetName(''), 'Data');
+});
+
+test('DAT-R1-11: shuffle is an exact permutation of signed and tiny values', async () => {
+  const table = [['v']];
+  for (let i = 0; i < 100; i++) table.push([i % 2 ? `-${i}.125` : `${i}e-7`]);
+  const app = withData(table, ['v'], { method: 'shuffle', settings: { liteDec: '2' } });
+  const out = col(await run(app), 0);
+  assert.deepEqual([...out].sort(), col(table.slice(1), 0).sort());
+  assert.notDeepEqual(out, col(table.slice(1), 0));
+});
+
+test('DAT-R1-12: ISO and provable slash dates are date-shifted; ambiguous ones are labelled', async () => {
+  const table = [['iso', 'dmy', 'ambiguous', 'compact']];
+  for (let i = 1; i <= 20; i++) {
+    const d = String(i).padStart(2, '0');
+    table.push([`2024-01-${d}`, `${d}/03/2024`, `0${1 + (i % 9)}/02/2024`, `202401${d}`]);
+  }
+  const app = withData(table, ['iso', 'dmy', 'ambiguous']);
+  assert.deepEqual(toPlain(app.state.colTypes), ['date', 'date', 'text', 'numeric']);
+  const notes = app.state.dataNotes.join(' ');
+  assert.match(notes, /dmy: read as day\/month\/year/);
+  assert.match(notes, /ambiguous: looks like slash dates/);
+  assert.match(notes, /compact: looks like dates written as YYYYMMDD/);
+  const out = await run(app);
+  out.forEach((r, i) => {
+    assert.match(r[0], /^\d{4}-\d{2}-\d{2}$/);
+    // Same row, same shift: 1 March and 1 January stay as far apart as before.
+    const gap = (Date.parse(r[1]) - Date.parse(r[0])) / 86400000;
+    assert.equal(gap, (Date.UTC(2024, 2, i + 1) - Date.UTC(2024, 0, i + 1)) / 86400000);
+    assert.match(r[2], /^SAMPLE_/);
+  });
+});
+
+test('DAT-R1-13: dates can be kept together by a subject column', async () => {
+  const table = [['subject', 'visit']];
+  for (let i = 0; i < 40; i++) table.push([`S${i % 4}`, `2024-03-${String((i % 28) + 1).padStart(2, '0')}`]);
+  const app = withData(table, ['visit'], { settings: { dateGroup: '0' } });
+  const out = await run(app);
+  const offset = {};
+  out.forEach((r, i) => {
+    const d = Date.parse(r[1]) - Date.parse(table[i + 1][1]);
+    assert.equal(offset[r[0]] ??= d, d);
+  });
+  assert.equal(app.state.lastRunReport.settings.date.one_shift_per, 'subject');
+});
+
+test('DAT-R1-14: Auto decimals keep the precision of each column', async () => {
+  const table = [['molar', 'age']];
+  for (let i = 1; i <= 20; i++) table.push([`${i}e-6`, String(20 + i)]);
+  for (const mode of ['lite', 'vault']) {
+    const app = withData(table, ['molar', 'age'], { mode });
+    const out = await run(app);
+    out.forEach(r => { assert.ok(r[0] !== 0, mode + ' molar ' + r[0]); assert.ok(Number.isInteger(r[1])); });
+  }
+  const app = withData(table, ['molar'], { settings: { liteDec: '2' } });
+  await run(app);
+  assert.equal(report(app, 'molar').rounded_to_zero, 20);
+});
+
+test('DAT-R1-15: an ID column can be set to Labels and keeps repeats linked', async () => {
+  const app = withData([['record_id', 'MRN', 'age'], ['1', '10000000', '30'], ['2', '10000000', '31']], ['record_id', 'MRN', 'age']);
+  assert.deepEqual([0, 1, 2].map(i => app.looksLikeId(i)), [true, true, false]);
+  app.state.colModeOverrides = { 1: 'labels' };
+  const out = await run(app);
+  assert.match(out[0][1], /^SAMPLE_/);
+  assert.equal(out[0][1], out[1][1]);
+});
+
+test('DAT-R1-18 / 23: the report records settings, version and unmasked columns', async () => {
+  const app = withData([['patient_name', 'v'], ['Ann Synthetic', '1'], ['Ben Synthetic', '2']], ['v'], { settings: { labelPassphrase: 'secret-phrase' } });
+  await run(app);
+  const r = toPlain(app.state.lastRunReport);
+  assert.equal(r.tool_version, '1.2.0');
+  assert.deepEqual(r.settings.lite, { method: 'noise', noise_percent: 25, decimals: 'auto', preserve_sign: true });
+  assert.deepEqual(r.columns_not_masked, ['patient_name']);
+  assert.equal(r.passphrase_used, true);
+  assert.doesNotMatch(app.reportToText(app.state.lastRunReport) + JSON.stringify(r), /secret-phrase/);
+  assert.match(app.runMessages(app.state.lastRunReport).join(' '), /Not masked: patient_name/);
+});
+
+test('DAT-R1-20: repeated headers survive JSON export', () => {
+  const app = loadApp();
+  app.state.headers = ['name', 'OD', 'OD', '__proto__'];
+  app.state.maskedData = [['a', 1, 2, '__proto__']];
+  app.exportAs('json', 'f');
+  assert.equal(app.downloads.at(-1).text.replace(/\s/g, ''), '[{"name":"a","OD":1,"OD_2":2,"__proto__":"__proto__"}]');
+});
+
+test('DAT-R1-21: a Latin-1 file is decoded and announced', () => {
+  const app = loadApp();
+  const latin = app.decodeText(new Uint8Array([0x4D, 0xFC, 0x6C]).buffer);
+  assert.equal(latin.text, 'Mül');
+  assert.match(latin.note, /Windows-1252/);
+  assert.equal(app.decodeText(new TextEncoder().encode('Mül').buffer).note, '');
+});
+
+test('DAT-R1-22: decimal-comma columns are pointed out', () => {
+  const app = withData([['od'], ['0,512'], ['0,601']], []);
+  assert.match(app.state.dataNotes.join(' '), /od: looks like decimal-comma numbers/);
+});
+
+test('DAT-R1-25: settings and mapping do not carry over', async () => {
+  const app = withData([['patient_name', 'v'], ['Ann Synthetic', '1'], ['Ben Synthetic', '2']], ['patient_name']);
+  await run(app);
+  app.state.selectedCols = new Set([1]);
+  await run(app);
+  await app.exportMapping('csv'); // no selected column has labels, so nothing is written
+  assert.equal(app.downloads.length, 0);
+  app.state.colModeOverrides = { 1: 'strong' };
+  (app.setData || app.injectParsedData)([['a', 'b'], ['1', '2']]);
+  assert.deepEqual(toPlain(app.state.colModeOverrides), {});
+});
+
+test('DAT-R1-27: Vault output for a given phrase is byte-identical to 1.1.0', async () => {
+  // Golden values captured from release 1.1.0 (phrase "golden-phrase", 3 decimals).
+  const golden = {
+    true: [[10.445, 117.268], [-0.161, 121.712], [2.17, 130.965], [25.251, 141.282], [11.934, 129.06], [4.602, 131.25]],
+    false: [[8.17, 127.576], [4.997, 126.479], [6.432, 122.546], [2.825, 106.213], [13.552, 120.612], [13.124, 100.675]],
+  };
+  const rows = [];
+  for (let i = 0; i < 40; i++) rows.push([String((i * 7) % 23 + 0.5), String(100 + i)]);
+  for (const shape of [true, false]) {
+    const app = withData([['a', 'b'], ...rows], ['a', 'b'], { mode: 'vault', settings: { vaultDec: '3', vaultSeed: 'golden-phrase' } });
+    app.$('vaultShape').checked = shape;
+    assert.deepEqual((await run(app)).slice(0, 6), golden[shape]);
+  }
+});
+
+test('DAT-R1-28: a shifted date is never the original date', () => {
+  const app = loadApp();
+  app.state.dateOrder = {};
+  const day = new Date('2024-01-01T00:00:00Z');
+  const out = app.applyDateShift(Array.from({ length: 20000 }, () => [day]), [0]);
+  assert.equal(out.filter(r => r[0] === '2024-01-01').length, 0);
+});
+
+test('DAT-R1-29: __proto__ as a value is labelled, and trailing blank rows are dropped', async () => {
+  const app = withData([['name'], ['__proto__'], ['constructor']], ['name']);
+  (await run(app)).forEach(r => assert.match(r[0], /^SAMPLE_/));
+  const ws = app.XLSX.utils.aoa_to_sheet([['a'], [1]]);
+  ws['!ref'] = 'A1:A100000';
+  assert.equal(app.sheetToRows(ws).length, 2);
+});

@@ -1,6 +1,6 @@
 {
   "name": "datamask",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Privacy-first, browser-only dataset anonymizer. No build step — this file only exists to give the test suite a `node test` entry point.",
   "scripts": {
