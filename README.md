@@ -51,6 +51,8 @@ If you export the original→label mapping (CSV or JSON), that file is a **compl
 ### Export formats
 Download masked data as `.xlsx`, `.csv`, `.tsv`, `.txt`, or `.json` — with a custom filename prompt before every download. CSV/TSV/TXT export neutralizes formula-leading characters (`=`, `+`, `-`, `@`) to avoid CSV-injection when the file is opened in Excel, and correctly escapes embedded delimiters/newlines.
 
+In `.xlsx`, cells that were text in an `.xlsx`/`.xls` source stay text. A column from CSV or pasted data becomes numbers only if no entry loses anything; otherwise the whole column is written as text and named on screen (for example sample IDs `1.1` and `1.10`, clones `1E1`, or a column holding `<0.5`).
+
 ### Per-column mode overrides
 By default every selected column uses the global mode. Optionally, assign a different tier to individual numeric columns — e.g. keep identifiers in **Vault** while lightly perturbing measurements in **Lite** — from the collapsible "Per-column mode overrides" panel. (Date columns always use the date-shift engine regardless of this setting.)
 

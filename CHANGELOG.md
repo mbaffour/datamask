@@ -2,11 +2,23 @@
 
 All notable changes to DataMask are documented in this file.
 
+## [1.2.2] — 2026-12-24
+
+Fixes to faults in 1.2.0 and 1.2.1, found on review before either was released.
+
+- Numbers change: `.xlsx` downloads no longer turn text IDs into numbers. 1.2.1 made samples `1.1` and `1.10` both 1.1, clones `1E1`, `1E2` and `3E5` 10, 100 and 300000, and phone `+15550100000` 15550100000. Text cells from an `.xlsx` or `.xls` source now stay text (also plain codes such as `1001`, which 1.2.0 made numbers). A column from CSV, TSV, TXT or pasted data is written wholly as text if an entry has a leading `+` or an unsigned exponent (`1E1`; `1e-05` is a number), if two different entries are the same number, or if one ends in a zero that others lack (`1.10` beside `1.9`). Fixed-decimal columns such as `0.50`, `0.51` are still numbers. Side effects: titres typed as `1e8`, and measurements typed with uneven decimals such as `0.50` and `1`, are now text.
+- The page names mostly-number columns that were written as text in the `.xlsx`.
+- Numbers change: full-precision columns, such as p-values written by Python (`2.5876020973895162e-23`), are numbers in `.xlsx`; one such cell made 1.2.1 write the whole column as text (200 of 200 cells in the test file, now 0). Whole numbers longer than 15 digits stay text.
+- Numbers change: whole-number `.xlsx` cells whose format builds an identifier keep the form shown: `"MRN-"0000` gives `MRN-0042` (1.2.0: 42) and `000-00-0000` gives `123-45-6789` (1.2.0: 123456789). They are masked by labels, so a repeated ID keeps one label. Currency, unit, percent and thousands formats still give the stored number.
+- Columns such as `100,500` are no longer called decimal commas; the notice says they may be thousands separators.
+- A date column with times of day says, on loading, with the result and in the run report, that masking writes only the shifted date. The dates written are unchanged.
+- Re-anonymize with only label or date columns selected says there is nothing to mask again and counts no pass.
+
 ## [1.2.1] — 2026-12-24
 
 Fixes to faults in 1.2.0, found on review before it was released.
 
-- Numbers change: in `.xlsx` downloads, text from CSV, TSV, TXT or pasted data becomes numbers for a whole column or not at all. 1.2.0 wrote `7.0` and `0.50` as text beside numeric `7.1` and `0.51`, so a spreadsheet average skipped them (200 rows: 6.9694 instead of 6.9575 for one column, 1.05564 instead of 1.05435 for another). Written decimals are kept by the cell format. A column that also holds other text (such as `<0.5`, `Infinity`, a leading zero or a 16-digit ID) is written entirely as text; blanks and missing-value words do not count.
+- Numbers change: in `.xlsx` downloads, text becomes numbers for a whole column or not at all. (This version applied it to text cells from `.xlsx` files too, and to IDs such as `1.10` and `1E1`; corrected in 1.2.2.) 1.2.0 wrote `7.0` and `0.50` as text beside numeric `7.1` and `0.51`, so a spreadsheet average skipped them (200 rows: 6.9694 instead of 6.9575 for one column, 1.05564 instead of 1.05435 for another). Written decimals are kept by the cell format. A column that also holds other text (such as `<0.5`, `Infinity`, a leading zero or a 16-digit ID) is written entirely as text; blanks and missing-value words do not count.
 - Numbers change: `NaN` and `Infinity` stay as written in `.xlsx` (1.2.0 turned them into `#VALUE!` and `#DIV/0!`).
 - Numbers change: CSV, TSV, TXT, clipboard and mapping output no longer put an apostrophe before negative decimal-comma numbers, negative percentages or a lone `+` (`'-0,100` is now `-0,100`).
 - The warnings no longer say to set Auto decimals when Auto is already set, or suggest Replace or Vault as a cure for unchanged small whole numbers. The masking defaults are unchanged.

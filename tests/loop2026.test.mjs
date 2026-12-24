@@ -302,7 +302,7 @@ test('DAT-R1-18 / 23: the report records settings, version and unmasked columns'
   const app = withData([['patient_name', 'v'], ['Ann Synthetic', '1'], ['Ben Synthetic', '2']], ['v'], { settings: { labelPassphrase: 'secret-phrase' } });
   await run(app);
   const r = toPlain(app.state.lastRunReport);
-  assert.equal(r.tool_version, '1.2.1');
+  assert.equal(r.tool_version, '1.2.2');
   assert.deepEqual(r.settings.lite, { method: 'noise', noise_percent: 25, decimals: 'auto', preserve_sign: true });
   assert.deepEqual(r.columns_not_masked, ['patient_name']);
   assert.equal(r.passphrase_used, true);
