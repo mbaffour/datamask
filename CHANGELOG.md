@@ -11,7 +11,8 @@ All notable changes to DataMask are documented in this file.
 - Numbers change: blank and whitespace-only cells no longer count as 0 in Shuffle, Replace and Vault (a column of 50 to 59 with a third blank had a shuffled mean of 36.9 instead of 54.5).
 - Numbers change: dates in unselected `.xlsx` columns no longer move with the computer's time zone (`2024-01-15` exported as `2024-01-14 18:00` in US Central).
 - Numbers change: Shuffle now moves the original values, ignoring noise, decimals and sign (100 signed values summing to -10.0 came out summing to 15.6).
-- Numbers change: decimal places default to Auto (Lite and Vault), following each column's own precision; molar values of 1e-6 to 2e-5 used to become 0. Set the slider to 2 to get the old rounding.
+- Numbers change: decimal places default to Auto (Lite and Vault), following each column's own precision (7.4 stays at one decimal; only a value that would round to 0 keeps 3 significant figures). Molar values of 1e-6 to 2e-5 used to become 0. **Whole-number columns stay whole, so ±25% noise often leaves small integers unchanged** (1 and 2 stay 1 and 2; 1.1.0 wrote 0.77 and the like). The page warns when this happens. Set the slider to 2 for the old rounding.
+- Numbers change: column types are judged over all rows, ignoring blanks and missing-value words, so some columns are typed differently than in 1.1.0. Only plain decimal notation counts as a number (not `0x1A`, `Infinity` or blanks).
 - Numbers change: passphrase labels are 16 characters instead of about 6 (two different IDs could share one label). Files labelled with 1.1.0 and the same passphrase will not match 1.2.0 labels.
 - Numbers change: ISO dates (`2024-01-02`) and slash dates whose day/month order is provable are now date-shifted in CSV, TXT and pasted data (they were labelled).
 - Numbers change: a date shift is now 1 to 365 days either way, never 0 (about 1 row in 731 kept its real date).
@@ -27,7 +28,7 @@ All notable changes to DataMask are documented in this file.
 
 ### Changed
 - Enter on a button or card no longer runs the masking; phone layout fits 390 px; no false "HTTP" warning from a double-clicked file.
-- Vault hashes in batches: 50,000 rows by 10 columns went from 6.0 s to 1.8 s, with the same values for the same phrase. Lite and Strong on that table went from about 0.1 s to 0.3 s because every cell is now checked and counted.
+- Vault hashes in batches: 50,000 rows by 10 columns went from 6.0 s to 1.8 s, with the same values for the same phrase. Because every cell is now checked and counted, Lite went from about 0.2 s to 0.4 s, Strong from 0.26 s to 0.34 s and loading from 0.44 s to 0.63 s.
 - Landing page and blog use system fonts with a CSP (no Google Fonts); README claims corrected.
 
 ## [1.1.0] — 2026-09-14

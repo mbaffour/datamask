@@ -923,12 +923,18 @@ const $     = id     => document.getElementById(id);
 // with numeric noise applied directly to the timestamp (see detectType/DM-4).
 const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 // Plain decimal notation only: whitespace-only, hex, 'Infinity' and 1e999 are not numbers.
-const isNum = v => typeof v === 'number' ? Number.isFinite(v)
-  : typeof v === 'string' && PLAIN_NUMBER.test(v.trim()) && Number.isFinite(Number(v));
+const isNum = v => {
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v !== 'string') return false;
+  const n = Number(v);   // quick rejection of text; then rule out blanks and 0x / 0b / 0o forms
+  return Number.isFinite(n) && (n !== 0 || v.trim() !== '') && !/[xXbBoO]/.test(v);
+};
 const isBlank = v => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 // Cells that mean "no value": kept as they are in numeric and date columns, and counted.
 const MISSING_TOKENS = new Set(['na', 'n/a', 'nan', 'null', 'nd', '.', '-']);
-const isMissing = v => typeof v === 'string' && MISSING_TOKENS.has(v.trim().toLowerCase());
+const isMissing = v => typeof v === 'string' &&
+  !(v.charCodeAt(0) >= 48 && v.charCodeAt(0) <= 57) &&   // starts with a digit: not one of the words
+  MISSING_TOKENS.has(v.trim().toLowerCase());
 
 /** One date format everywhere, from UTC parts, so no output depends on the computer's time zone. */
 function formatDate(d) {
@@ -976,6 +982,10 @@ function numericValues(rows, ci) {
   return out;
 }
 function decimalsOf(v) {
+  if (typeof v === 'string' && !v.includes('e') && !v.includes('E')) {
+    const s = v.trim(), dot = s.indexOf('.');
+    return dot < 0 ? 0 : s.length - dot - 1;
+  }
   const m = /^[+-]?\d*(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(v).trim());
   return m ? Math.max(0, (m[1] || '').length - Number(m[2] || 0)) : 0;
 }
@@ -986,10 +996,10 @@ function decimalsFor(rows, ci, setting) {
   rows.forEach(r => { if (isNum(r[ci])) d = Math.max(d, decimalsOf(r[ci])); });
   return Math.min(d, 15);
 }
-/** Round a masked value. In Auto, a small value in a non-integer column keeps 3 significant figures. */
+/** Round a masked value. In Auto, a value in a non-integer column that would round to 0 keeps 3 significant figures instead. */
 function roundTo(x, dec, auto) {
-  if (auto && dec > 0 && Math.abs(x) < 100 * 10 ** -dec) return Number(x.toPrecision(3));
-  return parseFloat(x.toFixed(dec));
+  const rounded = parseFloat(x.toFixed(dec));
+  return auto && dec > 0 && rounded === 0 && x !== 0 ? Number(x.toPrecision(3)) : rounded;
 }
 const decSetting = id => { const n = parseInt($(id).value); return Number.isNaN(n) ? -1 : n; };
 const rnd   = (a, b) => Math.random() * (b - a) + a;
@@ -1208,10 +1218,11 @@ function handleFile(file) {
 
 /** Open the first sheet that has a header and at least one data row. */
 function openWorkbook() {
-  const name = state.workbook.SheetNames.find(n => sheetToRows(state.workbook.Sheets[n]).length >= 2);
+  let rows = [];
+  const name = state.workbook.SheetNames.find(n => (rows = sheetToRows(state.workbook.Sheets[n])).length >= 2);
   if (!name) { state.workbook = null; notify('File appears empty or has only one row.', 'warn'); return; }
   buildTabs();
-  loadSheet(name);
+  loadSheet(name, rows);
   goStep(2);
 }
 
@@ -1230,6 +1241,8 @@ function setData(rows) {
   state.mappingExported = false;
   state.lastRunReport = null;
   state.maskedData = [];
+  $('dateGroup').innerHTML = '';
+  $('dateGroup').value = '';
   renderPreview(body);
   renderDataNotes();
   updateStats(body);
@@ -1267,11 +1280,11 @@ function buildTabs() {
   });
 }
 
-function loadSheet(name) {
+function loadSheet(name, read = null) {
   state.activeSheet = name;
   document.querySelectorAll('.stab').forEach(t => t.classList.toggle('active', t.textContent === name));
   // sheetToRows (not sheet_to_json) so stored values, leading zeros and dates survive (DM-3/DM-4).
-  let rows = sheetToRows(state.workbook.Sheets[name]);
+  let rows = read || sheetToRows(state.workbook.Sheets[name]);
   if (rows.length < 2) {
     notify(`Sheet "${name}" is empty or has only one row.`, 'warn');
     rows = [];

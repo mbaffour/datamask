@@ -14,6 +14,7 @@ function withData(table, select, opts = {}) {
   app.state.selMode = opts.mode || 'lite';
   app.state.liteMethod = opts.method || 'noise';
   (app.setData || app.injectParsedData)(table);
+  if (opts.settings && opts.settings.dateGroup !== undefined) app.$('dateGroup').value = opts.settings.dateGroup;
   select.forEach(c => app.state.selectedCols.add(app.state.headers.indexOf(c)));
   app.rows = table.slice(1);
   return app;
@@ -335,4 +336,23 @@ test('DAT-R1-19: after a second pass the report still describes the file against
   assert.equal(report(app, 'name').values_changed, 2);
   assert.equal(app.state.lastRunReport.passes, 2);
   assert.deepEqual(toPlain(app.state.lastRunReport.not_remasked_in_later_passes), ['name']);
+});
+
+test('DAT-R1-14: Auto decimals round to the column precision, and only avoid a false zero', async () => {
+  const app = withData([['od', 'molar'], ['7.4', '1e-6'], ['8.1', '2e-6']], ['od', 'molar'], { method: 'replace' });
+  for (let i = 0; i < 20; i++) {
+    (await run(app)).forEach(r => {
+      assert.equal(r[0], Number(r[0].toFixed(1)), 'one-decimal column stays at one decimal: ' + r[0]);
+      assert.ok(r[1] > 0);
+    });
+  }
+  assert.equal(app.roundTo(7.83456, 1, true), 7.8);
+  assert.equal(app.roundTo(0.0345, 1, true), 0.0345);
+  assert.equal(app.roundTo(0.0345, 1, false), 0);
+});
+
+test('DAT-R1-25: the date grouping choice does not carry over to the next dataset', () => {
+  const app = withData([['subject', 'visit'], ['a', '2024-01-02']], ['visit'], { settings: { dateGroup: '0' } });
+  app.setData([['visit', 'x'], ['2024-01-02', '1']]);
+  assert.equal(app.$('dateGroup').value, '');
 });

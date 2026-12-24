@@ -42,7 +42,7 @@ const EXPORT_NAMES = [
 // Added in 1.2.0; exported only if the page defines them, so older pages still load.
 const OPTIONAL_NAMES = [
   'setData', 'decodeText', 'runMessages', 'reportToText', 'exportMapping', 'safeSheetName',
-  'xlsxValue', 'looksLikeId', 'columnMode', 'formatDate', 'asDate',
+  'xlsxValue', 'roundTo', 'looksLikeId', 'columnMode', 'formatDate', 'asDate',
 ];
 
 /** A generic auto-vivifying fake DOM element — supports every method/property the
