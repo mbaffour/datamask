@@ -466,3 +466,20 @@ test('DAT-V2-01: text cells of an .xlsx source are written back as text', () => 
   app.injectParsedData([['code'], ['1001'], ['1002']], 'pasted');   // a paste afterwards is text data again
   assert.equal(app.state.fromSpreadsheet, false);
 });
+
+test('DAT-V2-02: full-precision numbers are numbers in .xlsx, long IDs are not', () => {
+  const app = loadApp();
+  const columns = {
+    python: ['2.5876020973895162e-23', '0.13436424411240122', '1e-05', '0.5'],         // repr() in Python
+    savetxt: ['2.587602097389516212e-23', '1.343642441124012210e-01', '1.000000000000000000e+00', '5.000000000000000000e-01'],
+    barcode: ['1234567890123456', '1234567890123457', '1234567890123458', '12'],
+    float_id: ['1234567890123456.0', '1234567890123457.0', '1234567890123458.0', '12.0'],
+    long_code: ['1.23456789012345678901', '2.5', '3.5', '4.5'],                         // digits a number cannot hold
+  };
+  const names = Object.keys(columns);
+  const ws = xlsxRoundTrip(app, [names, ...columns.python.map((_, i) => names.map(n => columns[n][i]))]);
+  names.forEach((n, i) => {
+    const got = cellsOf(ws, 'ABCDE'[i], 4), isNumber = i < 2;
+    assert.deepEqual(got.map(c => [c.t, c.v]), columns[n].map(t => isNumber ? ['n', Number(t)] : ['s', t]), n);
+  });
+});

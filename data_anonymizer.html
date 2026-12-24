@@ -2305,7 +2305,15 @@ function fitsNumber(t) {
   if (!isNum(t) || !PLAIN_NUMBER.test(t) || /^[+-]?0\d/.test(t) || /^\+|^-?\d+[eE]\d/.test(t)) return false;
   const digits = t.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '');
   if (digits && Number(t) === 0) return false;   // too small to hold, e.g. 1e-400
-  return digits.length <= 15 || (/[.eE]/.test(t) && String(Number(t)) === t);
+  if (digits.length <= 15) return true;
+  // Longer: a full-precision fraction or exponent form such as Python's 2.5876020973895162e-23.
+  // A number holds 17 digits at most, so beyond that the digits must be exactly how it prints at
+  // that length. A long whole number may be an ID and stays text (DAT-V2-02).
+  if (!/[.eE]/.test(t) || digits.length > 100) return false;
+  const n = Number(t);
+  if (Number.isInteger(n) && digits.replace(/0+$/, '').length > 15) return false;
+  if (digits.length <= 17) return true;
+  return n.toExponential(digits.length - 1).replace(/e.*$/, '').replace(/\D/g, '') === digits;
 }
 
 /**
