@@ -402,3 +402,13 @@ test('DAT-R1-25: the date grouping choice does not carry over to the next datase
   app.setData([['visit', 'x'], ['2024-01-02', '1']]);
   assert.equal(app.$('dateGroup').value, '');
 });
+
+test('DAT-V1-03: the warnings only advise what helps', () => {
+  const app = loadApp();
+  const column = { name: 'score', values_changed: 1, values_unchanged: 9, rounded_to_zero: 2, mode: 'lite' };
+  const messages = decimals => app.runMessages({ columns: [column], columns_not_masked: [], settings: { lite: { decimals } } }).join(' ');
+  assert.match(messages('auto'), /set the column to Labels/);
+  assert.doesNotMatch(messages('auto'), /use Labels, Replace or Vault|to Auto/);
+  assert.match(messages('auto'), /choose a number of decimal places/);
+  assert.match(messages(0), /Set decimal places to Auto/);
+});

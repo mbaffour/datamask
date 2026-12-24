@@ -2181,9 +2181,14 @@ function runMessages(report) {
   const unchanged = report.columns
     .filter(c => c.values_unchanged > 0.05 * (c.values_changed + c.values_unchanged))
     .map(c => `${c.name} (${c.values_unchanged} of ${c.values_changed + c.values_unchanged})`);
-  if (unchanged.length) msgs.push(`WARNING, values identical to the original: ${unchanged.join(', ')}. For coded columns such as 0/1 use Labels, Replace or Vault.`);
-  const zeroed = list('rounded_to_zero', c => `${c.name} (${c.rounded_to_zero})`);
-  if (zeroed) msgs.push(`WARNING, non-zero values rounded to 0: ${zeroed}. Set decimal places to Auto.`);
+  if (unchanged.length) msgs.push(`WARNING, values identical to the original: ${unchanged.join(', ')}. Whole numbers with few distinct values (counts, scores, 0/1) often come out the same: noise rounds back, and Replace or Vault can draw the same number. To change every value, set the column to Labels (values become codes).`);
+  const zeroed = report.columns.filter(c => c.rounded_to_zero);
+  if (zeroed.length) {
+    // Auto keeps a false zero only in whole-number columns, so "set Auto" would not help there.
+    const auto = zeroed.every(c => report.settings[c.mode]?.decimals === 'auto');
+    msgs.push(`WARNING, non-zero values rounded to 0: ${zeroed.map(c => `${c.name} (${c.rounded_to_zero})`).join(', ')}. ` +
+      (auto ? 'Auto gives whole-number columns no decimals; choose a number of decimal places to keep these values.' : 'Set decimal places to Auto or raise the number.'));
+  }
   if (report.columns_not_masked.length) msgs.push(`Not masked: ${report.columns_not_masked.join(', ')}.`);
   return msgs;
 }
