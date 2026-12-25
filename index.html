@@ -8,7 +8,7 @@
 <meta property="og:title" content="DataMask — Local-First Data Anonymization"/>
 <meta property="og:description" content="Anonymize sensitive research data entirely in your browser. Three protection tiers. Zero data transmitted."/>
 <meta property="og:type" content="website"/>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none';"/>
 <style>
 
 /* === RESET & TOKENS ================================================= */
@@ -40,7 +40,7 @@ html { scroll-behavior: smooth; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 16px;
   line-height: 1.7;
   min-height: 100vh;
@@ -64,7 +64,7 @@ nav {
   justify-content: space-between;
 }
 .nav-logo {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: 1.1rem;
   letter-spacing: -0.02em;
@@ -86,7 +86,7 @@ nav {
   gap: 1.5rem;
 }
 .nav-link {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   letter-spacing: 0.04em;
   color: var(--muted);
@@ -94,7 +94,7 @@ nav {
 }
 .nav-link:hover { color: var(--text); }
 .nav-cta {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   letter-spacing: 0.04em;
   color: var(--green);
@@ -129,7 +129,7 @@ nav {
   position: relative;
 }
 .hero-eyebrow {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -144,7 +144,7 @@ nav {
   border-radius: 20px;
 }
 .hero h1 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(2rem, 5vw, 3.5rem);
   line-height: 1.1;
@@ -176,7 +176,7 @@ nav {
   padding: 0.85rem 2rem;
   background: var(--green);
   color: #000;
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 0.95rem;
   letter-spacing: -0.01em;
@@ -191,7 +191,7 @@ nav {
   padding: 0.85rem 1.75rem;
   background: transparent;
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 500;
   font-size: 0.95rem;
   border: 1px solid var(--border2);
@@ -200,7 +200,7 @@ nav {
 }
 .btn-secondary:hover { border-color: var(--green); color: var(--green); }
 .hero-trust {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--subtle);
   letter-spacing: 0.04em;
@@ -215,7 +215,7 @@ nav {
 
 /* === SECTION COMMON ================================================= */
 .section-eyebrow {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -233,7 +233,7 @@ nav {
   background: var(--green);
 }
 .section-title {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(1.5rem, 3vw, 2.2rem);
   letter-spacing: -0.03em;
@@ -286,7 +286,7 @@ nav {
 .feature-icon-amber  { background: rgba(245,167,66,0.1);   border: 1px solid rgba(245,167,66,0.2); }
 .feature-icon-purple { background: rgba(180,140,245,0.1);  border: 1px solid rgba(180,140,245,0.2); }
 .feature-card h3 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 1rem;
   margin-bottom: 0.45rem;
@@ -298,7 +298,7 @@ nav {
   line-height: 1.65;
 }
 .feature-card code {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 0.8rem;
   color: var(--green);
   background: rgba(110,231,160,0.07);
@@ -314,7 +314,7 @@ nav {
   flex-wrap: wrap;
 }
 .mbadge {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   padding: 3px 8px;
   border-radius: 4px;
@@ -350,7 +350,7 @@ nav {
 }
 .step-cell:hover { background: var(--surface); }
 .step-num {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   letter-spacing: 0.1em;
   color: var(--green);
@@ -358,7 +358,7 @@ nav {
   opacity: 0.7;
 }
 .step-cell h4 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 0.9rem;
   letter-spacing: 0.01em;
@@ -383,7 +383,7 @@ nav {
   margin: 0 auto;
 }
 .oss-callout h2 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(1.5rem, 3vw, 2rem);
   letter-spacing: -0.03em;
@@ -402,7 +402,7 @@ nav {
   flex-wrap: wrap;
 }
 .oss-meta {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--subtle);
   letter-spacing: 0.04em;
@@ -424,7 +424,7 @@ footer {
   gap: 1rem;
 }
 .footer-logo {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: 0.95rem;
   letter-spacing: -0.02em;
@@ -439,7 +439,7 @@ footer {
   align-items: center;
 }
 .footer-links a {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   color: var(--muted);
   letter-spacing: 0.02em;
@@ -447,7 +447,7 @@ footer {
 }
 .footer-links a:hover { color: var(--text); }
 .footer-copy {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--subtle);
   letter-spacing: 0.02em;
@@ -583,7 +583,7 @@ footer {
   <div class="oss-inner">
     <div class="section-eyebrow" style="justify-content:center">Open Source</div>
     <h2>Read the entire source in 5 minutes.</h2>
-    <p>DataMask is a single self-contained HTML file — no bundler, no framework, no hidden dependencies. Every transformation is visible in plain JavaScript. Fork it, embed it, or audit it.</p>
+    <p>DataMask is one HTML file plus a bundled copy of SheetJS — no bundler, no framework, no hidden dependencies. Every transformation is visible in plain JavaScript. Fork it, embed it, or audit it.</p>
     <div class="oss-cta-row">
       <a class="btn-primary" href="data_anonymizer.html">Launch DataMask →</a>
       <a class="btn-secondary" href="https://github.com/mbaffour/datamask" target="_blank" rel="noopener">View on GitHub</a>

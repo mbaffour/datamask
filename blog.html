@@ -8,7 +8,7 @@
 <meta property="og:title" content="Why I Built a Local-First Data Anonymizer for AI Workflows"/>
 <meta property="og:description" content="On the quiet privacy risks of uploading research data to AI tools — and a practical solution."/>
 <meta property="og:type" content="article"/>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none';"/>
 <style>
 
 /* === RESET & TOKENS ================================================= */
@@ -41,7 +41,7 @@ html { scroll-behavior: smooth; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 16px;
   line-height: 1.7;
   min-height: 100vh;
@@ -64,7 +64,7 @@ nav {
   justify-content: space-between;
 }
 .nav-logo {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: 1.1rem;
   letter-spacing: -0.02em;
@@ -82,7 +82,7 @@ nav {
 }
 @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
 .nav-cta {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   letter-spacing: 0.04em;
   color: var(--green);
@@ -109,7 +109,7 @@ nav {
   margin-bottom: 1.5rem;
 }
 .tag {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -120,7 +120,7 @@ nav {
 }
 .tag-featured { border-color: rgba(110,231,160,0.3); color: var(--green); background: var(--green-bg); }
 h1 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(1.85rem, 4vw, 2.75rem);
   line-height: 1.18;
@@ -138,7 +138,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   color: var(--subtle);
   letter-spacing: 0.03em;
@@ -155,7 +155,7 @@ article {
 
 /* Headings */
 article h2 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 1.4rem;
   letter-spacing: -0.02em;
@@ -206,7 +206,7 @@ article li strong { color: var(--text); font-weight: 500; }
   border-radius: 0 8px 8px 0;
 }
 .pull-quote p {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 1.15rem;
   font-weight: 600;
   color: var(--text) !important;
@@ -224,7 +224,7 @@ article li strong { color: var(--text); font-weight: 500; }
   background: var(--surface);
 }
 .callout-label {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -263,7 +263,7 @@ article li strong { color: var(--text); font-weight: 500; }
   font-size: 0.9rem;
 }
 .mode-table th {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -281,7 +281,7 @@ article li strong { color: var(--text); font-weight: 500; }
 .mode-table tr:last-child td { border-bottom: none; }
 .mode-table tr:hover td { background: var(--surface); }
 .badge {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 9.5px;
   padding: 2px 7px;
   border-radius: 4px;
@@ -304,7 +304,7 @@ article li strong { color: var(--text); font-weight: 500; }
   margin: 0 auto;
 }
 .section-eyebrow {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -322,7 +322,7 @@ article li strong { color: var(--text); font-weight: 500; }
   background: var(--green);
 }
 .app-section h2 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(1.5rem, 3vw, 2.1rem);
   letter-spacing: -0.03em;
@@ -349,7 +349,7 @@ article li strong { color: var(--text); font-weight: 500; }
 }
 .app-card-icon { font-size: 1.3rem; margin-bottom: 0.5rem; display: block; }
 .app-card h4 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 0.82rem;
   margin-bottom: 0.25rem;
@@ -369,7 +369,7 @@ article li strong { color: var(--text); font-weight: 500; }
   padding: 0.75rem 1.6rem;
   background: var(--green);
   color: #000;
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 0.9rem;
   letter-spacing: -0.01em;
@@ -385,7 +385,7 @@ article li strong { color: var(--text); font-weight: 500; }
   padding: 0.75rem 1.4rem;
   background: transparent;
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 500;
   font-size: 0.9rem;
   border: 1px solid var(--border2);
@@ -395,7 +395,7 @@ article li strong { color: var(--text); font-weight: 500; }
 }
 .btn-cta-outline:hover { border-color: var(--green); color: var(--green); }
 .local-badge {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--muted);
   display: flex;
@@ -412,7 +412,7 @@ article li strong { color: var(--text); font-weight: 500; }
   margin: 0 auto;
 }
 .contact-section h2 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: 1.75rem;
   letter-spacing: -0.03em;
@@ -445,7 +445,7 @@ article li strong { color: var(--text); font-weight: 500; }
 }
 .contact-card:hover { border-color: var(--border2); background: var(--surface2); transform: translateY(-2px); }
 .contact-card-icon { font-size: 1.5rem; }
-.contact-card h3 { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem; }
+.contact-card h3 { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-weight: 700; font-size: 0.95rem; }
 .contact-card p  { font-size: 0.82rem; color: var(--muted); line-height: 1.5; margin: 0; }
 
 /* Contact form */
@@ -456,7 +456,7 @@ article li strong { color: var(--text); font-weight: 500; }
   padding: 2rem;
 }
 .contact-form h3 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 1rem;
   margin-bottom: 0.3rem;
@@ -469,7 +469,7 @@ article li strong { color: var(--text); font-weight: 500; }
 .form-row { margin-bottom: 1rem; }
 .form-label {
   display: block;
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -483,7 +483,7 @@ article li strong { color: var(--text); font-weight: 500; }
   border-radius: 7px;
   padding: 9px 12px;
   color: var(--text);
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 13.5px;
   outline: none;
   transition: border-color var(--tx);
@@ -500,7 +500,7 @@ article li strong { color: var(--text); font-weight: 500; }
   padding: 0.65rem 1.5rem;
   background: var(--green);
   color: #000;
-  font-family: 'DM Sans', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 600;
   font-size: 13.5px;
   border-radius: 7px;
@@ -535,7 +535,7 @@ footer {
   gap: 1rem;
 }
 .footer-logo {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: 0.95rem;
   letter-spacing: -0.02em;
@@ -551,7 +551,7 @@ footer {
   align-items: center;
 }
 .footer-links a {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11.5px;
   color: var(--muted);
   text-decoration: none;
@@ -560,7 +560,7 @@ footer {
 }
 .footer-links a:hover { color: var(--text); }
 .footer-copy {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--subtle);
   letter-spacing: 0.02em;
@@ -578,7 +578,7 @@ footer {
   margin: 0 auto;
 }
 .how-to-use h2 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 800;
   font-size: clamp(1.5rem, 3vw, 2.1rem);
   letter-spacing: -0.03em;
@@ -612,7 +612,7 @@ footer {
   background: rgba(110,231,160,0.12);
   border: 1px solid rgba(110,231,160,0.25);
   color: var(--green);
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 12px;
   font-weight: 500;
   display: flex;
@@ -621,7 +621,7 @@ footer {
   flex-shrink: 0;
 }
 .step-card h4 {
-  font-family: 'Syne', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 700;
   font-size: 0.88rem;
   letter-spacing: 0.02em;
@@ -635,7 +635,7 @@ footer {
   margin: 0;
 }
 .step-card code {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 0.78rem;
   color: var(--green);
   background: rgba(110,231,160,0.07);
@@ -649,7 +649,7 @@ footer {
   padding: 1.25rem 1.5rem;
 }
 .how-to-tips .tip-label {
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -679,7 +679,7 @@ footer {
 .tips-list li::before {
   content: '→';
   color: var(--green);
-  font-family: 'DM Mono', monospace;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 11px;
   margin-top: 2px;
   flex-shrink: 0;
@@ -767,7 +767,7 @@ footer {
     <li>Explore visualization options for a particular dataset shape</li>
   </ul>
 
-  <p>None of these tasks actually require the AI to see your real values. A dataset with fake sample IDs, anonymized group labels, and plausible-but-synthetic numeric measurements is almost always sufficient. The AI doesn't know or care whether <code style="font-family:'DM Mono',monospace;font-size:.9em;color:var(--blue)">SAMPLE_001</code> used to be <code style="font-family:'DM Mono',monospace;font-size:.9em;color:var(--muted)">ACC_2024_Cohort_B_strain_47</code>.</p>
+  <p>None of these tasks actually require the AI to see your real values. A dataset with fake sample IDs, anonymized group labels, and plausible-but-synthetic numeric measurements is almost always sufficient. The AI doesn't know or care whether <code style="font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--blue)">SAMPLE_001</code> used to be <code style="font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--muted)">ACC_2024_Cohort_B_strain_47</code>.</p>
 
   <p>The problem is that anonymizing data properly, consistently, and quickly has always required extra tooling — or trusting cloud services with the original data to do it. Neither option felt right.</p>
 
@@ -775,7 +775,7 @@ footer {
 
   <h2>Building DataMask</h2>
 
-  <p>DataMask started as a straightforward idea: a single HTML file that anonymizes data entirely in the browser, with no backend, no upload, and no retained state.</p>
+  <p>DataMask started as a straightforward idea: one page that anonymizes data entirely in the browser, with no backend, no upload, and no retained state.</p>
 
   <p>The key design constraint was that the tool had to be useful <em>before</em> you trust any external service. That meant everything — column detection, numeric transformations, cryptographic hashing, text label substitution — had to run inside the browser's JavaScript engine. The data never touches a server.</p>
 
@@ -804,7 +804,7 @@ footer {
     </tbody>
   </table>
 
-  <p>Text columns — sample names, strain identifiers, experimental group labels, metadata — are handled separately. DataMask replaces each unique text value with a consistent label (<code style="font-family:'DM Mono',monospace;font-size:.9em;color:var(--green)">SAMPLE_001</code>, <code style="font-family:'DM Mono',monospace;font-size:.9em;color:var(--green)">SAMPLE_002</code>, …) in order of first appearance. The same original value always maps to the same label, so relational structure is preserved without leaking anything real. And the mapping is exportable, so nothing is lost.</p>
+  <p>Text columns — sample names, strain identifiers, experimental group labels, metadata — are handled separately. DataMask replaces each unique text value with a consistent label (<code style="font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--green)">SAMPLE_001</code>, <code style="font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--green)">SAMPLE_002</code>, …) assigned in random order. The same original value maps to the same label within a column, so relational structure is preserved without leaking anything real. And the mapping is exportable, so nothing is lost.</p>
 
   <h2>Why Client-Side Matters</h2>
 
@@ -839,7 +839,7 @@ footer {
 
   <p>If you are working with data that requires regulatory-grade anonymization, you should use tools built and certified for that purpose.</p>
 
-  <p style="color:var(--muted);font-style:italic;font-size:.95rem">DataMask is open source under the MIT license. The full source is a single readable HTML file.</p>
+  <p style="color:var(--muted);font-style:italic;font-size:.95rem">DataMask is open source under the MIT license. The source is one readable HTML file plus a bundled copy of SheetJS.</p>
 
 </article>
 
@@ -848,7 +848,7 @@ footer {
   <div class="app-inner">
     <div class="section-eyebrow">The Tool</div>
     <h2>Try DataMask</h2>
-    <p class="sub">A single HTML file. No installation, no account, no data sent anywhere. Open it in your browser and start anonymizing.</p>
+    <p class="sub">One page and its bundled library. No installation, no account, no data sent anywhere. Open it in your browser and start anonymizing.</p>
     <div class="app-cards">
       <div class="app-card">
         <span class="app-card-icon">📂</span>
@@ -900,7 +900,7 @@ footer {
       <div class="step-card">
         <div class="step-badge">03</div>
         <h4>Choose Protection Mode</h4>
-        <p>Pick the tier that matches your threat model. <strong style="color:var(--blue)">Lite</strong> is fast and reversible. <strong style="color:var(--amber)">Strong</strong> uses sigmoid distortion and is hard to reverse without a reference — but because the transform is monotonic it preserves rank order, so it stays re-identifiable by rank. <strong style="color:var(--purple)">Vault</strong> uses SHA-256 and is cryptographically irreversible. Vault mode requires HTTPS or localhost.</p>
+        <p>Pick the tier that matches your threat model. <strong style="color:var(--blue)">Lite</strong> is fast and reversible. <strong style="color:var(--amber)">Strong</strong> uses sigmoid distortion and is hard to reverse without a reference — but because the transform is monotonic it preserves rank order, so it stays re-identifiable by rank. <strong style="color:var(--purple)">Vault</strong> uses SHA-256 and is cryptographically irreversible. Vault mode needs a secure context: the file opened directly, HTTPS or localhost.</p>
       </div>
       <div class="step-card">
         <div class="step-badge">04</div>
@@ -912,7 +912,7 @@ footer {
     <div class="how-to-tips">
       <div class="tip-label">Good to know</div>
       <ul class="tips-list">
-        <li>Text columns (sample names, strain IDs, group labels) are replaced with consistent <code style="font-family:'DM Mono',monospace;font-size:.78rem;color:var(--green);background:rgba(110,231,160,0.07);padding:1px 5px;border-radius:3px">SAMPLE_001</code>, <code style="font-family:'DM Mono',monospace;font-size:.78rem;color:var(--green);background:rgba(110,231,160,0.07);padding:1px 5px;border-radius:3px">SAMPLE_002</code>, … tokens — the same original value always maps to the same label across all rows.</li>
+        <li>Text columns (sample names, strain IDs, group labels) are replaced with consistent <code style="font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--green);background:rgba(110,231,160,0.07);padding:1px 5px;border-radius:3px">SAMPLE_001</code>, <code style="font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--green);background:rgba(110,231,160,0.07);padding:1px 5px;border-radius:3px">SAMPLE_002</code>, … tokens — the same original value always maps to the same label across all rows.</li>
         <li>Use the Re-anonymize button on the results screen to apply additional rounds of obfuscation for extra protection.</li>
         <li>Copy the anonymized output directly to clipboard as CSV — no download required when pasting into a chat.</li>
         <li>No data is stored between sessions. Closing or refreshing the tab wipes everything.</li>
